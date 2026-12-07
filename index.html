@@ -1694,6 +1694,7 @@
       font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px;
     }
     .auth-divider::before, .auth-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+    html.is-native #auth-social-block { display:none !important; }
     .auth-footer { text-align:center; font-size:11px; color:var(--text-muted); margin-top:20px; letter-spacing:.4px; }
 
     .auth-origin-notice {
@@ -4572,6 +4573,9 @@ const GA4_MEASUREMENT_ID = 'G-H13QQ5ZGEE';
 // user property splits them in reports.
 const _appPlatform = (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform())
   ? (Capacitor.getPlatform ? Capacitor.getPlatform() : 'native') : 'web';
+// signInWithPopup can't run in the iOS app's WKWebView (capacitor://localhost),
+// so the native app is email-only until native Google/Apple sign-in is wired.
+if (_appPlatform !== 'web') document.documentElement.classList.add('is-native');
 // First touch (utm_* from the landing URL), kept on the device so a rider who
 // comes back days later to sign up is still credited to the Reel or creator.
 const _firstTouch = (() => {
