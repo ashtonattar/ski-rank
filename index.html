@@ -12251,6 +12251,88 @@ function _publicAppUrl(query = '') {
   return query ? `${base}?${query}` : base;
 }
 
+// ── iOS widgets + duel Live Activity ───────────────────────────────────
+// Native app only. Mirrors the rider's rating/tier/rank into the home-screen
+// widgets and a live duel onto the Lock Screen / Dynamic Island, through the
+// local WidgetBridge plugin (ios/App/App/WidgetBridgePlugin.swift). A watcher,
+// like the guest demo, instead of hooks in every render path: it builds small
+// payloads on a timer and only crosses the bridge when one actually changed.
+let _widgetLastSnap = null, _widgetLastDuel = null, _widgetTicks = 0;
+
+function _widgetName(id) { return (byId(id)?.name || 'Rider').slice(0, 16); }
+
+function _widgetSnapshot() {
+  const me = currentUser ? byId(currentUser.id) : null;
+  if (!me) return { signedIn: false, name: '', rating: null, tier: 'Unrated', tierColor: '#64748b',
+                    delta: null, rank: null, rankOf: null, sport: 'skier', updatedAt: 0 };
+  const t = tier(me.rating, me.gamesPlayed);
+  const ranked = me.rating != null ? sortedSameSport().filter(p => p.rating != null) : [];
+  const rank = ranked.findIndex(p => p.id === me.id) + 1;
+  const last = S.games.filter(g => g.winnerId === me.id || g.loserId === me.id)
+    .reduce((a, g) => (!a || (g.date || 0) > (a.date || 0) ? g : a), null);
+  const delta = !last ? null : last.winnerId === me.id ? last.winnerDelta : last.loserDelta;
+  return {
+    signedIn: true, name: me.name.slice(0, 24),
+    rating: me.rating != null ? fmt(me.rating) : null,
+    tier: t.label, tierColor: t.color,
+    delta: typeof delta === 'number' ? delta : null,
+    rank: rank || null, rankOf: rank ? ranked.length : null,
+    sport: me.riderType === 'boarder' ? 'boarder' : 'skier',
+    updatedAt: 0, // set when sent, so an unchanged snapshot compares equal
+  };
+}
+
+// The live duel I'm playing or judging, or null (ends any Live Activity).
+function _widgetDuel() {
+  const g = S.live;
+  if (!g || !g.id || g.cancelled || !currentUser) return null;
+  if (![g.p1, g.p2, g.judgeId].includes(currentUser.id)) return null;
+  const setter = _widgetName(g.setterId), copier = _widgetName(g.setterId === g.p1 ? g.p2 : g.p1);
+  const status = g.over ? `${_widgetName(g.winnerId)} wins`
+    : ({ 'waiting-for-judge': 'Waiting for the judge',
+         'pick-setter': 'Picking who sets first', 'judge-pick-setter': 'Judge picking the setter',
+         'setting': `${setter} is setting`, 'judging-setter': `${setter} is going for it`,
+         'copying': `${copier} is copying`, 'revenge': `${setter} gets a revenge try`,
+         'dispute': 'Call disputed' })[g.phase] || 'Live duel';
+  return {
+    gameId: g.id, p1Name: _widgetName(g.p1), p2Name: _widgetName(g.p2),
+    state: {
+      p1Letters: Math.min(3, g.letters?.[g.p1] || 0), p2Letters: Math.min(3, g.letters?.[g.p2] || 0),
+      setterIsP1: g.setterId === g.p1,
+      trick: g.over ? null : (g.trick || null),
+      status, over: !!g.over,
+      winnerIsP1: g.over ? g.winnerId === g.p1 : null,
+    },
+  };
+}
+
+function _widgetSync(force = false) {
+  const bridge = window.Capacitor?.Plugins?.WidgetBridge;
+  if (!bridge) return;
+  try {
+    const duel = JSON.stringify(_widgetDuel());
+    if (force || duel !== _widgetLastDuel) {
+      _widgetLastDuel = duel;
+      bridge.syncDuel(duel === 'null' ? {} : { json: duel }).catch(e => console.warn('widget duel sync', e));
+    }
+    // The rating snapshot changes rarely; check it every 5th tick (~10s).
+    if (force || _widgetTicks++ % 5 === 0) {
+      const snap = JSON.stringify(_widgetSnapshot());
+      if (force || snap !== _widgetLastSnap) {
+        _widgetLastSnap = snap;
+        bridge.setSnapshot({ json: JSON.stringify({ ...JSON.parse(snap), updatedAt: Date.now() }) })
+          .catch(e => console.warn('widget snapshot sync', e));
+      }
+    }
+  } catch (e) { console.warn('widget sync failed', e); }
+}
+
+if (_isNativeApp()) {
+  setInterval(_widgetSync, 2000);
+  // Flush right as the rider leaves the app, so the widget is current when they look.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) _widgetSync(true); });
+}
+
 const CARD_W = 1080, CARD_H = 1920;
 const CARD_FONT = "'Inter Tight', 'Inter', -apple-system, sans-serif";
 let _shareCard = null;    // { kind, title, text, url, blob, objUrl } for the open sheet

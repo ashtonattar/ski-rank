@@ -7,7 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		04EC3C59C45A72C782BE30A7 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E2D485AE6E33175C0BF5F02 /* WidgetShared.swift */; };
+		10629E3D593B6A092E08A9DE /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7732BDCEC650B362C6A7A006 /* Foundation.framework */; };
+		20D982FB306A478AD8CEC254 /* SlopeBattlesWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87BF855493BC6F7B2AC706F1 /* SlopeBattlesWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		20F305F6CBF4ADCC1DE4E424 /* RankWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 987C5C352D2969E97CD024FA /* RankWidget.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		3AF49B0357638F0C29180E2C /* WidgetBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F29C0F2EC808E09E4114558 /* WidgetBridgePlugin.swift */; };
+		4361AD7DA462D2C71FB1D898 /* DuelLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C09AC6F57FD28A79738AF9 /* DuelLiveActivity.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -15,11 +21,46 @@
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		622AC1AC536E952BC5A75E60 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E2D485AE6E33175C0BF5F02 /* WidgetShared.swift */; };
+		649BD95AB97473DFCA446FE6 /* SlopeBattlesBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191E509C16D9D44D6EE012F2 /* SlopeBattlesBridgeViewController.swift */; };
+		7A367053C3901015D52329C9 /* SlopeBattlesWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D263B3815E91E2BD1FDB443 /* SlopeBattlesWidgetBundle.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		9F8A85BC3E7287E8758ED423 /* RatingWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4803AED09E5405F30098FD4 /* RatingWidget.swift */; };
+		A8BD0773C9F391BBDAA8CFF1 /* SnapshotProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 066CA491AE89A2FFA41EA869 /* SnapshotProvider.swift */; };
+		E5148CE7C32E7C6338A2D61A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D3EFE8706BA8F7C02BF55A /* Theme.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		67FA0E9208B533382ED58F96 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E9B85424D72B9758348E93E0;
+			remoteInfo = SlopeBattlesWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		79BBE6825CD6796E8F9D5F00 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				20D982FB306A478AD8CEC254 /* SlopeBattlesWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		0410822E3F9BFB750164464D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		066CA491AE89A2FFA41EA869 /* SnapshotProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SnapshotProvider.swift; sourceTree = "<group>"; };
+		191E509C16D9D44D6EE012F2 /* SlopeBattlesBridgeViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SlopeBattlesBridgeViewController.swift; sourceTree = "<group>"; };
+		217D576A77B3ECE32F6933D6 /* SlopeBattlesWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = SlopeBattlesWidget.entitlements; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		41FE8E0D9567B8B450C361BB /* App.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -28,8 +69,17 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		6D263B3815E91E2BD1FDB443 /* SlopeBattlesWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SlopeBattlesWidgetBundle.swift; sourceTree = "<group>"; };
+		6F29C0F2EC808E09E4114558 /* WidgetBridgePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetBridgePlugin.swift; sourceTree = "<group>"; };
+		7732BDCEC650B362C6A7A006 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		87BF855493BC6F7B2AC706F1 /* SlopeBattlesWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SlopeBattlesWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		97D3EFE8706BA8F7C02BF55A /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		987C5C352D2969E97CD024FA /* RankWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RankWidget.swift; sourceTree = "<group>"; };
+		9E2D485AE6E33175C0BF5F02 /* WidgetShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
+		B9C09AC6F57FD28A79738AF9 /* DuelLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelLiveActivity.swift; sourceTree = "<group>"; };
+		C4803AED09E5405F30098FD4 /* RatingWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RatingWidget.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -41,15 +91,42 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		67DE996EAAA898B80622F869 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				10629E3D593B6A092E08A9DE /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		246FE47DAAE501C27D215B17 /* SlopeBattlesWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B9C09AC6F57FD28A79738AF9 /* DuelLiveActivity.swift */,
+				0410822E3F9BFB750164464D /* Info.plist */,
+				987C5C352D2969E97CD024FA /* RankWidget.swift */,
+				C4803AED09E5405F30098FD4 /* RatingWidget.swift */,
+				217D576A77B3ECE32F6933D6 /* SlopeBattlesWidget.entitlements */,
+				6D263B3815E91E2BD1FDB443 /* SlopeBattlesWidgetBundle.swift */,
+				066CA491AE89A2FFA41EA869 /* SnapshotProvider.swift */,
+				97D3EFE8706BA8F7C02BF55A /* Theme.swift */,
+			);
+			name = SlopeBattlesWidget;
+			path = SlopeBattlesWidget;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				DE6BC22F8CE034FDB2B64656 /* Shared */,
+				ACB907938FF834C64523BAB6 /* Frameworks */,
+				246FE47DAAE501C27D215B17 /* SlopeBattlesWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -57,6 +134,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				87BF855493BC6F7B2AC706F1 /* SlopeBattlesWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -73,8 +151,36 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				6F29C0F2EC808E09E4114558 /* WidgetBridgePlugin.swift */,
+				191E509C16D9D44D6EE012F2 /* SlopeBattlesBridgeViewController.swift */,
+				41FE8E0D9567B8B450C361BB /* App.entitlements */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		6DDD7889CB2DFD2C36DD130D /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				7732BDCEC650B362C6A7A006 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		ACB907938FF834C64523BAB6 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				6DDD7889CB2DFD2C36DD130D /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		DE6BC22F8CE034FDB2B64656 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				9E2D485AE6E33175C0BF5F02 /* WidgetShared.swift */,
+			);
+			name = Shared;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -87,10 +193,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				79BBE6825CD6796E8F9D5F00 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				3D94040F721A64F8AAC809C7 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -99,6 +207,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		E9B85424D72B9758348E93E0 /* SlopeBattlesWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF1854D035960DD7F283A7FD /* Build configuration list for PBXNativeTarget "SlopeBattlesWidget" */;
+			buildPhases = (
+				407F55C724EACE96295EBD37 /* Sources */,
+				67DE996EAAA898B80622F869 /* Frameworks */,
+				DEE716490F8DF193903F6922 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SlopeBattlesWidget;
+			productName = SlopeBattlesWidget;
+			productReference = 87BF855493BC6F7B2AC706F1 /* SlopeBattlesWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -133,6 +258,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				E9B85424D72B9758348E93E0 /* SlopeBattlesWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -151,19 +277,52 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DEE716490F8DF193903F6922 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		407F55C724EACE96295EBD37 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4361AD7DA462D2C71FB1D898 /* DuelLiveActivity.swift in Sources */,
+				20F305F6CBF4ADCC1DE4E424 /* RankWidget.swift in Sources */,
+				9F8A85BC3E7287E8758ED423 /* RatingWidget.swift in Sources */,
+				7A367053C3901015D52329C9 /* SlopeBattlesWidgetBundle.swift in Sources */,
+				A8BD0773C9F391BBDAA8CFF1 /* SnapshotProvider.swift in Sources */,
+				E5148CE7C32E7C6338A2D61A /* Theme.swift in Sources */,
+				04EC3C59C45A72C782BE30A7 /* WidgetShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				3AF49B0357638F0C29180E2C /* WidgetBridgePlugin.swift in Sources */,
+				649BD95AB97473DFCA446FE6 /* SlopeBattlesBridgeViewController.swift in Sources */,
+				622AC1AC536E952BC5A75E60 /* WidgetShared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3D94040F721A64F8AAC809C7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = SlopeBattlesWidget;
+			target = E9B85424D72B9758348E93E0 /* SlopeBattlesWidget */;
+			targetProxy = 67FA0E9208B533382ED58F96 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -185,6 +344,34 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		4F2729DCF0291D7BF36B71B7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = SlopeBattlesWidget/SlopeBattlesWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VPH39W9BDV;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SlopeBattlesWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Slope Battles";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slopebattles.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		504EC3141FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
@@ -299,6 +486,7 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VPH39W9BDV;
@@ -322,6 +510,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VPH39W9BDV;
@@ -337,6 +526,35 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		E519D028553E466D117B7929 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = SlopeBattlesWidget/SlopeBattlesWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VPH39W9BDV;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SlopeBattlesWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Slope Battles";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.slopebattles.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
 		};
@@ -357,6 +575,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF1854D035960DD7F283A7FD /* Build configuration list for PBXNativeTarget "SlopeBattlesWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E519D028553E466D117B7929 /* Release */,
+				4F2729DCF0291D7BF36B71B7 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
