@@ -2042,6 +2042,19 @@
       pointer-events: none;
     }
     /* Top gradient for status chips */
+    .cotw-ribbon {
+      position:absolute; top:calc(80px + env(safe-area-inset-top, 0px)); left:14px; z-index:3;
+      display:inline-flex; align-items:center; gap:6px;
+      padding:6px 12px 6px 10px; border-radius:99px;
+      font-size:11px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:#1a1205;
+      background:linear-gradient(135deg,#ffd76a,#ffb020);
+      box-shadow:0 4px 18px rgba(255,176,32,.45);
+      pointer-events:none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .cotw-ribbon { animation:cotwIn .5s cubic-bezier(.22,1,.36,1) .15s both; }
+      @keyframes cotwIn { from { opacity:0; transform:translateY(-8px) scale(.92); } to { opacity:1; transform:none; } }
+    }
     .reel-overlay-top {
       position: absolute;
       top: 0; left: 0; right: 0;
@@ -7407,6 +7420,7 @@ function launchApp() {
   }
   trackUser(currentUser?.id);
   _startBanner();
+  _startClipOfWeek();
   // Start with empty state — Firestore is the sole source of truth.
   // Do NOT pre-populate from localStorage: stale/deleted accounts stored
   // locally would flash on screen for ~1s before Firestore overwrites them.
@@ -11762,6 +11776,7 @@ function renderExplore() {
         <div class="reel-card" data-index="${i}" id="reel-${i}" data-item-id="${item.id}">
           ${mediaHtml}
           <div class="reel-overlay-top"></div>
+          ${item._cotw ? `<div class="cotw-ribbon"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> Clip of the Week</div>` : ''}
           <div class="reel-overlay"></div>
           ${infoHtml}
           ${actionsHtml}
@@ -11777,6 +11792,7 @@ function renderExplore() {
         <div class="reel-card" data-index="${i}" id="reel-${i}" data-item-id="${item.id}">
           ${mediaHtml}
           <div class="reel-overlay-top"></div>
+          ${item._cotw ? `<div class="cotw-ribbon"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> Clip of the Week</div>` : ''}
           <div class="reel-overlay"></div>
           <div class="reel-info">
             <div class="reel-players">
@@ -12954,6 +12970,68 @@ function deleteClip(clipId) {
   renderExplore();
 }
 
+// ── Clip of the Week ────────────────────────────────────
+// Weeks run Monday 00:00 Mountain (07:00 UTC) to the next Monday. The
+// winner is the clip POSTED in the last finished week with the highest
+// engagement: unique likers + 2 × unique commenters, the poster's own
+// likes/comments excluded. Ties go to more likers, then the earlier post.
+// The weekly clipOfWeek Cloud Function freezes the result in
+// config/clipOfWeek (functions/lib/clipOfWeek.js mirrors this math); until
+// that doc names the current week, every client computes the same answer
+// from the shared likes/comments.
+const COTW_WEEK_MS = 7 * 864e5;
+const COTW_ANCHOR  = Date.UTC(2026, 0, 5, 7); // a Monday 00:00 MST
+
+function cotwWeekStart(ts) {
+  return COTW_ANCHOR + Math.floor((ts - COTW_ANCHOR) / COTW_WEEK_MS) * COTW_WEEK_MS;
+}
+
+function _cotwPosters(item) {
+  return item._type === 'game' ? [item.winnerId, item.loserId] : [item.posterId];
+}
+
+function clipOfWeekScore(item) {
+  const posters = new Set(_cotwPosters(item));
+  const likers = new Set(((S.likes || {})[item.id] || []).filter(id => !posters.has(id)));
+  const commenters = new Set(((S.comments || {})[item.id] || []).map(c => c.userId).filter(id => !posters.has(id)));
+  return { score: likers.size + 2 * commenters.size, likers: likers.size };
+}
+
+function _cotwCandidates() {
+  return [
+    ...S.games.filter(g => g.clipUrl && !g.clipUrl.startsWith('blob:')).map(g => ({ ...g, _type: 'game' })),
+    ...(S.clips || []).filter(c => c.clipUrl && !c.clipUrl.startsWith('blob:')).map(c => ({ ...c, _type: 'clip' }))
+  ];
+}
+
+let _cotwDoc = null; // config/clipOfWeek, written by the weekly Cloud Function
+let _cotwUnsub = null;
+
+function _startClipOfWeek() {
+  if (!db || _cotwUnsub) return;
+  _cotwUnsub = db.collection('config').doc('clipOfWeek').onSnapshot(
+    snap => { _cotwDoc = snap.exists ? snap.data() : null; if (document.getElementById('view-explore')?.classList.contains('active')) renderExplore(); },
+    e => { console.warn('Clip of the Week listener failed:', e.code || e.message); });
+}
+
+// { itemId, weekStart, score } for the last finished week, or null.
+function currentClipOfWeek() {
+  const weekStart = cotwWeekStart(Date.now()) - COTW_WEEK_MS;
+  if (_cotwDoc && _cotwDoc.weekStart === weekStart) return _cotwDoc.itemId ? _cotwDoc : null;
+  let best = null;
+  for (const item of _cotwCandidates()) {
+    if (!(item.date >= weekStart && item.date < weekStart + COTW_WEEK_MS)) continue;
+    const sc = clipOfWeekScore(item);
+    if (sc.score <= 0) continue;
+    if (!best || sc.score > best.score ||
+        (sc.score === best.score && (sc.likers > best.likers ||
+          (sc.likers === best.likers && item.date < best.date)))) {
+      best = { itemId: item.id, weekStart, score: sc.score, likers: sc.likers, date: item.date };
+    }
+  }
+  return best;
+}
+
 // Merge game clips + standalone clips into one ranked feed
 function buildExploreFeed() {
   const gameClips = S.games
@@ -12964,7 +13042,12 @@ function buildExploreFeed() {
     .filter(c => c.clipUrl && !c.clipUrl.startsWith('blob:') && byId(c.posterId) && !isBlocked(c.posterId))
     .map(c => ({ ...c, _type: 'clip' }));
   const all = [...gameClips, ...standaloneClips];
-  return [...all].sort((a, b) => clipScore(b) - clipScore(a));
+  const ranked = [...all].sort((a, b) => clipScore(b) - clipScore(a));
+  // Clip of the Week rides at the top of the feed all week.
+  const cotw = currentClipOfWeek();
+  const idx = cotw ? ranked.findIndex(it => it.id === cotw.itemId) : -1;
+  if (idx >= 0) ranked.unshift({ ...ranked.splice(idx, 1)[0], _cotw: true });
+  return ranked;
 }
 
 function renderFriendsView() {
