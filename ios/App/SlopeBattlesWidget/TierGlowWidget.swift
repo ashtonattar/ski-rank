@@ -33,7 +33,7 @@ struct TierRing: View {
     var body: some View {
         let p = min(max(s.progress ?? 0, 0), 1)
         ZStack {
-            Circle().stroke(Color.white.opacity(0.08), lineWidth: line)
+            Circle().stroke(Theme.pink.opacity(0.16), lineWidth: line)
             Circle().trim(from: 0, to: p)
                 .stroke(AngularGradient(colors: [Theme.pinkDark, Theme.pink], center: .center,
                                         startAngle: .degrees(0), endAngle: .degrees(360 * p)),
@@ -86,26 +86,49 @@ struct TierGlowView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func stat(_ value: String, _ label: String, _ color: Color = Theme.text) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            WidgetLabel(label)
+        }
+    }
+
+    /// Record, streak and peak beside the ring, then rank, last-5 form and the next tier.
     private func medium(_ s: WidgetSnapshot) -> some View {
-        HStack(spacing: 16) {
+        let streak = s.streak ?? 0
+        return HStack(spacing: 14) {
             TierRing(s: s, size: 116, line: 10)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(s.name).font(.system(size: 14, weight: .heavy)).foregroundStyle(Theme.text).lineLimit(1)
-                if let k = s.streak, k >= 2 {
-                    Text("🔥 \(k)-duel win streak").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.flame)
-                } else if let w = s.wins, let l = s.losses {
-                    Text("\(w)–\(l) record").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.text)
+                Spacer(minLength: 6)
+                HStack(alignment: .top, spacing: 12) {
+                    stat("\(s.wins ?? 0)–\(s.losses ?? 0)", "RECORD")
+                    stat(streak >= 2 ? "🔥\(streak)" : "\(streak)", "STREAK", streak >= 2 ? Theme.flame : Theme.text)
+                    stat(s.peak ?? "—", "PEAK")
                 }
-                next(s, size: 12)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    RankLine(s, size: 20)
-                    if let of = s.rankOf {
-                        Text("of \(of) \(s.sport == "boarder" ? "boarders" : "skiers")")
-                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                Spacer(minLength: 6)
+                if s.rank != nil {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        RankLine(s, size: 18)
+                        if let of = s.rankOf {
+                            Text("of \(of)").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
+                        }
                     }
+                } else {
+                    Text("Unranked").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 6) {
+                    HStack(spacing: 4) {
+                        ForEach(Array((s.form ?? []).enumerated()), id: \.offset) { _, w in
+                            Circle().fill(w ? Theme.teal : Theme.pink).frame(width: 7, height: 7)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    next(s, size: 10).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
-            Spacer(minLength: 0)
         }
     }
 }
