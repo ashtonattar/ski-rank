@@ -12286,7 +12286,7 @@ function _widgetSnapshot() {
     peak: me.peakRating ? fmt(me.peakRating) : null,
     rankMove: _widgetRankMove(me.id, rank || null, mine.length),
     ..._widgetNextTier(me),
-    last: last && _widgetLastDuel(last, me.id),
+    last: last && _widgetLastResult(last, me.id),
     updatedAt: 0, // set when sent, so an unchanged snapshot compares equal
   };
 }
@@ -12309,7 +12309,7 @@ function _widgetNextTier(me) {
 }
 
 // Letters come from the score string, "winner — loser" (e.g. "SK — SKI", "0 — SKI").
-function _widgetLastDuel(g, myId) {
+function _widgetLastResult(g, myId) {
   const won = g.winnerId === myId;
   const parts = (g.score || '').split('—').map(x => x.trim());
   const count = x => x === '0' ? 0 : Math.min(3, x.length);
