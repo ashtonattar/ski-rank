@@ -3,7 +3,8 @@ import WidgetKit
 import SwiftUI
 
 /// Lock Screen + Dynamic Island for a live S-K-I duel. Updated by the app
-/// (WidgetBridge.syncDuel) while it's running; no push updates yet.
+/// (WidgetBridge.syncDuel) while it's awake, and by APNs pushes from the
+/// pushLiveActivity Cloud Function while the phone is locked.
 struct DuelLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DuelActivityAttributes.self) { context in
@@ -14,15 +15,29 @@ struct DuelLiveActivity: Widget {
         } dynamicIsland: { context in
             let a = context.attributes, s = context.state
             return DynamicIsland {
+                // Layout A, "Letter Race": both riders' S-K-I tiles head to head.
                 DynamicIslandExpandedRegion(.leading) {
                     PlayerColumn(name: a.p1Name, letters: s.p1Letters, setting: s.setterIsP1 && !s.over)
+                        .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     PlayerColumn(name: a.p2Name, letters: s.p2Letters, setting: !s.setterIsP1 && !s.over)
+                        .padding(.trailing, 4)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(s.over ? "FINAL" : "VS")
+                        .font(.system(size: 12, weight: .heavy)).tracking(1)
+                        .foregroundStyle(s.over ? Theme.pink : Theme.muted)
+                        .padding(.top, 14)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(s.trick.map { "\(s.status) · \($0)" } ?? s.status)
-                        .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                    VStack(spacing: 6) {
+                        Rectangle().fill(Theme.muted.opacity(0.3)).frame(height: 1)
+                        Text(s.status)
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .padding(.horizontal, 4)
                 }
             } compactLeading: {
                 SKIRow(letters: s.p1Letters, size: 10)
@@ -85,7 +100,7 @@ struct DuelLockScreenView: View {
                 Spacer()
                 PlayerColumn(name: attrs.p2Name, letters: state.p2Letters, setting: !state.setterIsP1 && !state.over)
             }
-            Text(state.trick.map { "\(state.status) · \($0)" } ?? state.status)
+            Text(state.status)
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
         }
     }

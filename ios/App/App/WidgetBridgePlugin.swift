@@ -6,6 +6,8 @@ import ActivityKit
 #endif
 
 /// JS: Capacitor.Plugins.WidgetBridge.setSnapshot({ json }) / .syncDuel({ json })
+/// Emits "liveActivityToken" { gameId, token } when a duel's Live Activity gets
+/// an APNs push token, so the server can keep it updated while the phone is locked.
 /// Payloads arrive as JSON strings so the Swift side decodes them with the
 /// same Codable types the widget extension reads.
 @objc(WidgetBridgePlugin)
@@ -33,7 +35,9 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         if #available(iOS 16.2, *) {
             let json = call.getString("json")
             Task {
-                await DuelActivityController.sync(json)
+                await DuelActivityController.sync(json) { [weak self] gameId, token in
+                    self?.notifyListeners("liveActivityToken", data: ["gameId": gameId, "token": token])
+                }
                 call.resolve()
             }
             return
@@ -46,7 +50,7 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 #if canImport(ActivityKit)
 @available(iOS 16.2, *)
 enum DuelActivityController {
-    static func sync(_ json: String?) async {
+    static func sync(_ json: String?, onToken: @escaping (String, String) -> Void) async {
         let payload = json
             .flatMap { $0.data(using: .utf8) }
             .flatMap { try? JSONDecoder().decode(DuelPayload.self, from: $0) }
@@ -68,7 +72,13 @@ enum DuelActivityController {
             }
         } else if !p.state.over, ActivityAuthorizationInfo().areActivitiesEnabled {
             let attrs = DuelActivityAttributes(gameId: p.gameId, p1Name: p.p1Name, p2Name: p.p2Name)
-            _ = try? Activity.request(attributes: attrs, content: content)
+            if let activity = try? Activity.request(attributes: attrs, content: content, pushType: .token) {
+                Task {
+                    for await data in activity.pushTokenUpdates {
+                        onToken(p.gameId, data.map { String(format: "%02x", $0) }.joined())
+                    }
+                }
+            }
         }
     }
 }

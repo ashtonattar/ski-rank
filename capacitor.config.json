@@ -1,5 +1,10 @@
 {
   "appId": "com.slopebattles.app",
   "appName": "Slope Battles",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
 }
