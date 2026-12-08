@@ -12268,9 +12268,12 @@ function _widgetSnapshot() {
   const t = tier(me.rating, me.gamesPlayed);
   const ranked = me.rating != null ? sortedSameSport().filter(p => p.rating != null) : [];
   const rank = ranked.findIndex(p => p.id === me.id) + 1;
-  const last = S.games.filter(g => g.winnerId === me.id || g.loserId === me.id)
-    .reduce((a, g) => (!a || (g.date || 0) > (a.date || 0) ? g : a), null);
-  const delta = !last ? null : last.winnerId === me.id ? last.winnerDelta : last.loserDelta;
+  const mine = S.games.filter(g => g.winnerId === me.id || g.loserId === me.id); // oldest first
+  const last = mine[mine.length - 1] || null;
+  const won = g => g.winnerId === me.id;
+  const delta = !last ? null : won(last) ? last.winnerDelta : last.loserDelta;
+  let streak = 0;
+  for (let i = mine.length - 1; i >= 0 && won(mine[i]); i--) streak++;
   return {
     signedIn: true, name: me.name.slice(0, 24),
     rating: me.rating != null ? fmt(me.rating) : null,
@@ -12278,8 +12281,53 @@ function _widgetSnapshot() {
     delta: typeof delta === 'number' ? delta : null,
     rank: rank || null, rankOf: rank ? ranked.length : null,
     sport: me.riderType === 'boarder' ? 'boarder' : 'skier',
+    wins: me.wins ?? 0, losses: me.losses ?? 0, streak,
+    form: mine.slice(-5).map(won),
+    peak: me.peakRating ? fmt(me.peakRating) : null,
+    rankMove: _widgetRankMove(me.id, rank || null, mine.length),
+    ..._widgetNextTier(me),
+    last: last && _widgetLastDuel(last, me.id),
     updatedAt: 0, // set when sent, so an unchanged snapshot compares equal
   };
+}
+
+// Progress toward the next tier, for the Tier Glow ring. Provisional riders
+// progress by duels played; rated riders by rating points (tier() cutoffs).
+function _widgetNextTier(me) {
+  const played = me.gamesPlayed || 0;
+  if (me.rating == null || played < RATED_THRESHOLD) {
+    const left = RATED_THRESHOLD - played;
+    return { progress: played / RATED_THRESHOLD, nextTier: 'Rated',
+             nextText: `${left} duel${left === 1 ? '' : 's'} to` };
+  }
+  const cuts = [[0, 'Rookie'], [400, 'Park Rat'], [700, 'Shredder'], [1000, 'Sender'], [1400, 'Legend']];
+  const i = cuts.findIndex(([c]) => me.rating < c);
+  if (i === -1) return { progress: 1, nextTier: null, nextText: 'Top tier' };
+  const lo = cuts[i - 1][0], hi = cuts[i][0];
+  return { progress: (me.rating - lo) / (hi - lo), nextTier: cuts[i][1],
+           nextText: `${Math.ceil(hi - me.rating)} pts to` };
+}
+
+// Letters come from the score string, "winner — loser" (e.g. "SK — SKI", "0 — SKI").
+function _widgetLastDuel(g, myId) {
+  const won = g.winnerId === myId;
+  const parts = (g.score || '').split('—').map(x => x.trim());
+  const count = x => x === '0' ? 0 : Math.min(3, x.length);
+  const wl = parts.length === 2 ? count(parts[0]) : null, ll = parts.length === 2 ? count(parts[1]) : null;
+  return { opp: _widgetName(won ? g.loserId : g.winnerId), won,
+           myLetters: won ? wl : ll, oppLetters: won ? ll : wl };
+}
+
+// Leaderboard places gained (+) or lost (-) since my last duel. Remembers the
+// rank on this device and rolls the baseline over whenever my game count changes.
+function _widgetRankMove(myId, rank, games) {
+  try {
+    const key = `sb_widget_rank_${myId}`;
+    const st = JSON.parse(localStorage.getItem(key) || 'null');
+    const base = !st ? null : st.games === games ? st.base : st.rank;
+    localStorage.setItem(key, JSON.stringify({ games, rank, base }));
+    return base && rank ? base - rank : null;
+  } catch { return null; }
 }
 
 // The live duel I'm playing or judging, or null (ends any Live Activity).

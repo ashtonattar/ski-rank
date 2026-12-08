@@ -9,7 +9,7 @@ struct RankWidget: Widget {
         }
         .configurationDisplayName("Leaderboard Rank")
         .description("Where you stand among riders in your sport.")
-        .supportedFamilies([.systemSmall, .accessoryInline, .accessoryRectangular])
+        .supportedFamilies([.accessoryInline, .accessoryRectangular])
     }
 }
 
@@ -24,23 +24,14 @@ struct RankWidgetView: View {
             switch family {
             case .accessoryInline:
                 Text(s.rank.map { "#\($0) · \(s.rating ?? "")" } ?? "Unranked · play a duel")
-            case .accessoryRectangular:
+            default:
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Leaderboard").font(.system(size: 12, weight: .bold)).widgetAccentable()
-                    Text(s.rank.map { "#\($0)" } ?? "Unranked").font(.system(size: 22, weight: .heavy, design: .rounded))
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(s.rank.map { "#\($0)" } ?? "Unranked").font(.system(size: 22, weight: .heavy, design: .rounded))
+                        if let m = s.rankMove, m != 0 { Text(m > 0 ? "▲\(m)" : "▼\(-m)").font(.system(size: 12, weight: .heavy)) }
+                    }
                     if let of = s.rankOf { Text("of \(of) \(sportLabel(s))").font(.system(size: 12)) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            default:
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("LEADERBOARD").font(.system(size: 10, weight: .heavy)).foregroundStyle(Theme.muted)
-                    Spacer()
-                    Text(s.rank.map { "#\($0)" } ?? "—")
-                        .font(.system(size: 44, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Theme.pink)
-                        .minimumScaleFactor(0.5)
-                    Text(s.rank == nil ? "Play a rated duel" : "of \(s.rankOf ?? 0) \(sportLabel(s))")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -32,6 +32,24 @@ struct WidgetSnapshot: Codable {
     var rankOf: Int?
     var sport: String          // "skier" | "boarder"
     var updatedAt: Double      // ms since epoch
+    // Added for Tier Glow / Scoreboard. Optional so an older app build's payload still decodes.
+    var wins: Int?
+    var losses: Int?
+    var streak: Int?           // current win streak
+    var form: [Bool]?          // last 5 results, oldest first, true = win
+    var peak: String?
+    var rankMove: Int?         // leaderboard places gained since the last duel
+    var progress: Double?      // 0...1 toward nextTier
+    var nextTier: String?      // nil at the top tier
+    var nextText: String?      // "114 pts to" / "3 duels to" / "Top tier"
+    var last: LastDuel?
+}
+
+struct LastDuel: Codable {
+    var opp: String
+    var won: Bool
+    var myLetters: Int?        // nil when the duel was logged without a score
+    var oppLetters: Int?
 }
 
 #if canImport(ActivityKit)
