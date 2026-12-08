@@ -4290,6 +4290,19 @@
   </div>
 </div>
 
+<!-- Push notification pre-prompt (native iOS only, before the system prompt) -->
+<div class="modal-overlay hidden" id="push-modal">
+  <div class="modal" style="max-width:380px;text-align:center;">
+    <div class="empty-glyph" style="margin:6px auto 10px;"><svg class="icon icon-bell"><use href="#i-bell"/></svg></div>
+    <div class="modal-title" style="display:block;margin-bottom:8px;">Don't miss a duel</div>
+    <p style="color:var(--text-secondary);font-size:13.5px;margin-bottom:18px;">Get a notification when someone challenges you, logs a result you need to confirm, sends a friend request or message, or likes your clip.</p>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <button class="btn btn-primary" style="justify-content:center;" onclick="_pushAnswer(true)">Turn on notifications</button>
+      <button class="btn btn-ghost" style="justify-content:center;" onclick="_pushAnswer(false)">Not now</button>
+    </div>
+  </div>
+</div>
+
 <!-- Confirm Modal -->
 <div class="modal-overlay hidden" id="confirm-modal">
   <div class="modal" style="max-width:380px;">
@@ -6309,10 +6322,11 @@ async function doLogin() {
 
 function logout() {
   confirm_('Sign out?', 'You\'ll return to the public preview.', () => {
+    const pushOff = _pushUnregister();
     stopPolling();
     stopFirestoreSync();
     clearSession();
-    if (_fbAuth) _fbAuth.signOut().catch(()=>{});
+    if (_fbAuth) pushOff.then(() => _fbAuth.signOut().catch(()=>{}));
     S = { players:[], games:[], pending:[], liveInvites:[], live:null, messages:[], friendRequests:[], challenges:[], tournaments:[] };
     load(); // reload public data so preview is still populated
     _setFabVisible(false);
@@ -7421,6 +7435,7 @@ function launchApp() {
   trackUser(currentUser?.id);
   _startBanner();
   _startClipOfWeek();
+  setTimeout(_pushInit, 4000);
   // Start with empty state — Firestore is the sole source of truth.
   // Do NOT pre-populate from localStorage: stale/deleted accounts stored
   // locally would flash on screen for ~1s before Firestore overwrites them.
@@ -12326,19 +12341,24 @@ function _widgetDuel() {
   const g = S.live;
   if (!g || !g.id || g.cancelled || !currentUser) return null;
   if (![g.p1, g.p2, g.judgeId].includes(currentUser.id)) return null;
-  const setter = _widgetName(g.setterId), copier = _widgetName(g.setterId === g.p1 ? g.p2 : g.p1);
-  const status = g.over ? `${_widgetName(g.winnerId)} wins`
+  const setter = _widgetName(g.setterId).split(' ')[0], copier = _widgetName(g.setterId === g.p1 ? g.p2 : g.p1).split(' ')[0];
+  // Keep in sync with duelState() in functions/lib/liveActivity.js, which
+  // pushes the same lines while the phone is locked.
+  const trick = g.over ? null : (g.trick || null);
+  const status = g.over ? `${_widgetName(g.winnerId).split(' ')[0]} wins`
     : ({ 'waiting-for-judge': 'Waiting for the judge',
          'pick-setter': 'Picking who sets first', 'judge-pick-setter': 'Judge picking the setter',
-         'setting': `${setter} is setting`, 'judging-setter': `${setter} is going for it`,
-         'copying': `${copier} is copying`, 'revenge': `${setter} gets a revenge try`,
+         'setting': `${setter} is setting`,
+         'judging-setter': trick ? `${setter} going for ${trick}` : `${setter} is going for it`,
+         'copying': trick ? `${setter} set ${trick} · ${copier} to land` : `${copier} is copying`,
+         'revenge': `${setter} gets a revenge try`,
          'dispute': 'Call disputed' })[g.phase] || 'Live duel';
   return {
     gameId: g.id, p1Name: _widgetName(g.p1), p2Name: _widgetName(g.p2),
     state: {
       p1Letters: Math.min(3, g.letters?.[g.p1] || 0), p2Letters: Math.min(3, g.letters?.[g.p2] || 0),
       setterIsP1: g.setterId === g.p1,
-      trick: g.over ? null : (g.trick || null),
+      trick,
       status, over: !!g.over,
       winnerIsP1: g.over ? g.winnerId === g.p1 : null,
     },
@@ -12370,6 +12390,79 @@ if (_isNativeApp()) {
   setInterval(_widgetSync, 2000);
   // Flush right as the rider leaves the app, so the widget is current when they look.
   document.addEventListener('visibilitychange', () => { if (document.hidden) _widgetSync(true); });
+}
+
+// ── iOS push notifications (@capacitor/push-notifications) ──
+// The APNs token goes to registerPushToken (server-resolved player id); the
+// Cloud Functions in functions/lib/notify.js decide what gets pushed. A soft
+// pre-prompt runs before iOS's one-shot system prompt; "Not now" asks again
+// after a week.
+let _pushInited = false;
+let _pushToken = null;
+let _pushAnswerFn = null;
+const _PUSH_ASKED_KEY = 'sb_push_asked_at';
+
+function _pushAsk() {
+  return new Promise(resolve => {
+    _pushAnswerFn = resolve;
+    openModal('push-modal');
+  });
+}
+
+function _pushAnswer(yes) {
+  closeModal('push-modal');
+  try { localStorage.setItem(_PUSH_ASKED_KEY, String(Date.now())); } catch (_) {}
+  track(yes ? 'push_preprompt_yes' : 'push_preprompt_no');
+  const fn = _pushAnswerFn; _pushAnswerFn = null;
+  if (fn) fn(yes);
+}
+
+async function _pushInit() {
+  const PN = window.Capacitor?.Plugins?.PushNotifications;
+  if (!_isNativeApp() || !PN || !currentUser || _pushInited) return;
+  _pushInited = true;
+  try {
+    PN.addListener('registration', t => {
+      _pushToken = t.value;
+      _callFnQuiet('registerPushToken', { token: t.value });
+    });
+    PN.addListener('registrationError', e => console.warn('push registration failed', e?.error || e));
+    // Tapping a notification opens the screen it's about.
+    PN.addListener('pushNotificationActionPerformed', a => {
+      const view = a?.notification?.data?.view;
+      if (view && currentUser) nav(view);
+    });
+    // Foreground arrivals: refresh the inbox badge; the banner shows natively.
+    PN.addListener('pushNotificationReceived', () => checkNotifications());
+    let perm = await PN.checkPermissions();
+    if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+      let askedAt = 0;
+      try { askedAt = Number(localStorage.getItem(_PUSH_ASKED_KEY)) || 0; } catch (_) {}
+      if (Date.now() - askedAt < 7 * 864e5) return;
+      if (!(await _pushAsk())) return;
+      perm = await PN.requestPermissions();
+    }
+    if (perm.receive === 'granted') await PN.register();
+  } catch (e) { console.warn('push init failed', e); }
+}
+
+// Called before sign-out so this phone stops getting the old account's pushes.
+function _pushUnregister() {
+  if (!_pushToken) return Promise.resolve();
+  const token = _pushToken;
+  _pushToken = null; _pushInited = false;
+  return Promise.race([
+    _callFn('registerPushToken', { token, remove: true }).catch(() => {}),
+    new Promise(r => setTimeout(r, 3000))
+  ]);
+}
+
+// Live Activity: the native side hands us each duel's ActivityKit push token
+// so pushLiveActivity can update the Dynamic Island while the phone is locked.
+if (_isNativeApp()) {
+  window.Capacitor?.Plugins?.WidgetBridge?.addListener?.('liveActivityToken', d => {
+    if (d?.gameId && d?.token) _callFnQuiet('registerLiveActivityToken', { gameId: d.gameId, token: d.token });
+  });
 }
 
 const CARD_W = 1080, CARD_H = 1920;

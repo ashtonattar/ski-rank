@@ -483,6 +483,18 @@ service cloud.firestore {
     // player and across all players. Written only via the Admin SDK, which
     // bypasses these rules; no client may read or write them, or a player
     // could reset their own (or the global) count.
+    // ── pushTokens/{playerId}, liveActivityTokens/{gameId} ───────────────
+    // APNs device / Live Activity tokens. Written only by the
+    // registerPushToken / registerLiveActivityToken callables (server-resolved
+    // player id) and read only by the push Cloud Functions, so no client can
+    // read another rider's tokens or redirect their notifications.
+    match /pushTokens/{playerId} {
+      allow read, write: if false;
+    }
+    match /liveActivityTokens/{gameId} {
+      allow read, write: if false;
+    }
+
     match /uploadQuotas/{playerId} {
       allow read, write: if false;
     }

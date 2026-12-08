@@ -2,6 +2,8 @@
 
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onCall } = require('firebase-functions/v2/https');
+const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
@@ -22,6 +24,11 @@ const { cancelPendingResultHandler } = require('./lib/cancelPendingResult');
 const { acceptFriendRequestHandler, removeFriendHandler } = require('./lib/friends');
 const { deletePlayerHandler } = require('./lib/deletePlayer');
 const { signClipUploadHandler } = require('./lib/signClipUpload');
+const { sendApns } = require('./lib/apns');
+const { registerPushTokenHandler, pushToPlayer } = require('./lib/push');
+const notify = require('./lib/notify');
+const { registerLiveActivityTokenHandler, pushDuelUpdate } = require('./lib/liveActivity');
+const { expireNotificationsJob, clipOfWeekJob } = require('./lib/housekeeping');
 
 // Side track A. Set with `npx firebase functions:secrets:set <NAME>`; the
 // emulator reads dummy values from functions/.secret.local.
@@ -47,3 +54,70 @@ exports.signClipUpload = onCall({ secrets: [CLOUDINARY_API_KEY, CLOUDINARY_API_S
     apiSecret: CLOUDINARY_API_SECRET.value(),
     now: Date.now()
   }));
+
+// ── iOS push notifications + Live Activities ─────────────────────────────
+// APNs token auth: the .p8 key's contents, its Key ID, and the Team ID.
+// Set with `pbpaste | npx firebase functions:secrets:set APNS_KEY --data-file=-`
+// (APNS_KEY_ID and APNS_TEAM_ID the same way).
+const APNS_KEY = defineSecret('APNS_KEY');
+const APNS_KEY_ID = defineSecret('APNS_KEY_ID');
+const APNS_TEAM_ID = defineSecret('APNS_TEAM_ID');
+const APNS_SECRETS = [APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID];
+const apns = () => ({
+  creds: { key: APNS_KEY.value(), keyId: APNS_KEY_ID.value().trim(), teamId: APNS_TEAM_ID.value().trim() },
+  send: sendApns
+});
+
+async function nameOf(playerId) {
+  if (!playerId) return '';
+  const snap = await db.collection('players').doc(playerId).get();
+  return snap.exists ? (snap.data().name || '') : '';
+}
+
+async function deliver(msgs) {
+  const deps = apns();
+  await Promise.all(msgs.map((m) => pushToPlayer(db, m.to, m, deps)));
+}
+
+exports.registerPushToken = onCall((request) => registerPushTokenHandler(db, request));
+exports.registerLiveActivityToken = onCall((request) => registerLiveActivityTokenHandler(db, request));
+
+exports.pushOnFriendRequest = onDocumentCreated({ document: 'friendRequests/{id}', secrets: APNS_SECRETS },
+  (e) => deliver(notify.friendRequestCreated(e.data && e.data.data())));
+exports.pushOnLiveInvite = onDocumentCreated({ document: 'liveInvites/{id}', secrets: APNS_SECRETS },
+  (e) => deliver(notify.liveInviteCreated(e.data && e.data.data())));
+exports.pushOnMessage = onDocumentCreated({ document: 'messages/{id}', secrets: APNS_SECRETS },
+  (e) => deliver(notify.messageCreated(e.data && e.data.data())));
+exports.pushOnPendingResult = onDocumentCreated({ document: 'pendingResults/{id}', secrets: APNS_SECRETS },
+  async (e) => {
+    const p = e.data && e.data.data();
+    if (p) await deliver(notify.pendingResultCreated(p, await nameOf(p.reporterId)));
+  });
+
+// Challenges, tournament invites, clip likes and comments all live on state/global.
+exports.pushOnGlobalChange = onDocumentUpdated({ document: 'state/global', secrets: APNS_SECRETS },
+  async (e) => {
+    const posterOf = async (itemId, after) => {
+      const clip = (after.clips || []).find((c) => c && c.id === itemId);
+      if (clip) return [clip.posterId];
+      const game = await db.collection('games').doc(itemId).get();
+      return game.exists ? [game.data().winnerId, game.data().loserId].filter(Boolean) : [];
+    };
+    await deliver(await notify.globalChanged(e.data.before.data(), e.data.after.data(), { posterOf, nameOf }));
+  });
+
+exports.pushLiveActivity = onDocumentUpdated({ document: 'liveGames/{gameId}', secrets: APNS_SECRETS },
+  (e) => pushDuelUpdate(db, e.params.gameId, e.data.before.data(), e.data.after.data(), { ...apns(), nameOf }));
+
+// ── Scheduled housekeeping ───────────────────────────────────────────────
+exports.expireNotifications = onSchedule({ schedule: 'every day 04:00', timeZone: 'America/Denver' },
+  async () => { console.log('expired', await expireNotificationsJob(db)); });
+
+exports.clipOfWeek = onSchedule({ schedule: 'every monday 00:05', timeZone: 'America/Denver', secrets: APNS_SECRETS },
+  async () => {
+    const doc = await clipOfWeekJob(db);
+    if (doc.already || !doc.itemId) return;
+    await deliver((doc.posterIds || []).map((to) => ({
+      to, view: 'explore', title: 'Clip of the Week 🏆', body: 'Your clip won Clip of the Week. It\'s pinned to the top of Explore.'
+    })));
+  });
