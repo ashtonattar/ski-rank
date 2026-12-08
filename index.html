@@ -1914,6 +1914,49 @@
     .pending-card-actions {
       display:flex; gap:8px; margin-top:14px;
     }
+    /* ── Unified inbox (Requests) ── */
+    .notif-list { display:flex; flex-direction:column; }
+    .notif-row {
+      display:flex; gap:12px; padding:14px 2px;
+      border-bottom:1px solid var(--border);
+      position:relative;
+    }
+    .notif-row:last-child { border-bottom:none; }
+    .notif-row::before {
+      content:''; position:absolute; left:-10px; top:18px;
+      width:6px; height:6px; border-radius:50%; background:var(--primary);
+    }
+    .notif-accent::before  { background:var(--accent, #22e0c2); }
+    .notif-success::before { background:var(--success); }
+    .notif-warning::before { background:var(--warning); }
+    .notif-muted::before   { display:none; }
+    .notif-muted { opacity:.78; }
+    .notif-avatar { flex-shrink:0; }
+    .notif-glyph {
+      width:30px; height:30px; font-size:13px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+      background:rgba(255,62,127,0.12); color:var(--primary);
+    }
+    .notif-main { flex:1; min-width:0; }
+    .notif-text { font-size:13.5px; font-weight:700; line-height:1.35; }
+    .notif-dim { color:var(--text-muted); font-weight:400; }
+    .notif-meta { font-size:11.5px; color:var(--text-muted); margin-top:3px; }
+    .notif-tag {
+      font-size:9px; font-weight:800; letter-spacing:.6px; padding:2px 6px; border-radius:4px;
+      background:rgba(255,62,127,0.14); color:var(--primary); margin-right:2px;
+    }
+    .notif-quote { font-size:12px; color:var(--text-secondary); margin-top:6px; }
+    .notif-result { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; margin-top:8px; }
+    .notif-strikes { font-size:11.5px; color:var(--warning); margin-top:6px; }
+    .notif-actions { display:flex; gap:8px; margin-top:10px; }
+    .notif-actions .btn { flex:1; justify-content:center; max-width:180px; }
+    .notif-divider {
+      font-size:10.5px; font-weight:800; letter-spacing:.9px; text-transform:uppercase;
+      color:var(--text-muted); padding:22px 2px 4px;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .notif-row { animation:notifIn .32s cubic-bezier(.22,1,.36,1) both; animation-delay:calc(var(--i) * 35ms); }
+      @keyframes notifIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+    }
     .sent-card {
       border-radius:var(--radius);
       border:1px solid rgba(255,62,127,0.14);
@@ -4009,78 +4052,10 @@
     <div id="view-confirmations" class="view">
       <div class="view-header">
         <h2>Requests</h2>
-        <p>Friend requests, game invites, challenges, and games waiting on your confirmation</p>
+        <p>Everything waiting on you, in one place. Requests clear out after 7 days.</p>
       </div>
 
-      <!-- Friend Requests -->
-      <div class="card" style="margin-bottom:20px;">
-        <div class="card-hdr">
-          <span class="card-title">Friend Requests</span>
-          <span class="badge badge-primary" id="friend-req-count">0</span>
-        </div>
-        <div id="friend-req-list"></div>
-        <div id="friend-req-empty" class="empty" style="display:none;padding:22px 0;">
-          <div class="empty-glyph"><svg class="icon icon-user-plus"><use href="#i-user-plus"/></svg></div>
-          <h3>No friend requests</h3>
-          <p>When someone adds you as a friend, it'll show here.</p>
-        </div>
-      </div>
-
-      <!-- Live game invites -->
-      <div class="card" style="margin-bottom:20px;">
-        <div class="card-hdr">
-          <span class="card-title"><svg class="icon icon-skier"><use href="#i-skier"/></svg> Live Game Invites</span>
-          <span class="badge badge-accent" id="invite-count">0</span>
-        </div>
-        <div id="invite-list"></div>
-        <div id="invite-empty" class="empty" style="display:none;padding:22px 0;">
-          <div class="empty-glyph"><svg class="icon icon-bell"><use href="#i-bell"/></svg></div>
-          <h3>No live invites</h3>
-          <p>When someone challenges you to a live game, it'll show here.</p>
-        </div>
-      </div>
-
-      <!-- Match Challenges -->
-      <div class="card" style="margin-bottom:20px;">
-        <div class="card-hdr">
-          <span class="card-title"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Match Challenges</span>
-          <span class="badge badge-accent" id="challenge-count">0</span>
-        </div>
-        <div id="challenge-list"></div>
-        <div id="challenge-empty" class="empty" style="display:none;padding:22px 0;">
-          <div class="empty-glyph"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg></div>
-          <h3>No challenges</h3>
-          <p>When someone challenges you to a scheduled match, it'll show here.</p>
-        </div>
-      </div>
-
-      <!-- Awaiting my confirmation -->
-      <div class="card" style="margin-bottom:20px;">
-        <div class="card-hdr">
-          <span class="card-title"><svg class="icon icon-inbox"><use href="#i-inbox"/></svg> Awaiting Your Confirmation</span>
-          <span class="badge badge-primary" id="inbox-count">0</span>
-        </div>
-        <div id="inbox-list"></div>
-        <div id="inbox-empty" class="empty" style="display:none;padding:28px 0;">
-          <div class="empty-glyph"><svg class="icon icon-inbox"><use href="#i-inbox"/></svg></div>
-          <h3>All clear!</h3>
-          <p>No games waiting on you right now.</p>
-        </div>
-      </div>
-
-      <!-- Games I submitted, pending opponent -->
-      <div class="card">
-        <div class="card-hdr">
-          <span class="card-title"><svg class="icon icon-mail"><use href="#i-mail"/></svg> Submitted by You</span>
-          <span class="badge badge-muted" id="sent-count">0</span>
-        </div>
-        <div id="sent-list"></div>
-        <div id="sent-empty" class="empty" style="display:none;padding:28px 0;">
-          <div class="empty-glyph"><svg class="icon icon-mail"><use href="#i-mail"/></svg></div>
-          <h3>No pending submissions</h3>
-          <p>Your submitted games will appear here until your opponent confirms.</p>
-        </div>
-      </div>
+      <div id="notif-list" class="notif-list"></div>
     </div>
 
     <!-- ─── TOURNAMENTS ─── -->
@@ -14334,77 +14309,6 @@ function cancelChallenge(id) {
   toast('Challenge cancelled.', 'ok');
 }
 
-function renderChallenges() {
-  if (!currentUser) return;
-  const incoming = (S.challenges || []).filter(c => c.toId === currentUser.id && c.status === 'pending' && !isBlocked(c.fromId));
-  const accepted = (S.challenges || []).filter(c =>
-    (c.toId === currentUser.id || c.fromId === currentUser.id) && c.status === 'accepted');
-  const sent     = (S.challenges || []).filter(c => c.fromId === currentUser.id && c.status === 'pending');
-
-  const allVisible = [...incoming, ...accepted, ...sent];
-
-  const countEl = document.getElementById('challenge-count');
-  if (countEl) countEl.textContent = incoming.length;
-
-  const list  = document.getElementById('challenge-list');
-  const empty = document.getElementById('challenge-empty');
-  if (!list) return;
-
-  if (!allVisible.length) {
-    list.innerHTML = '';
-    if (empty) empty.style.display = 'block';
-    return;
-  }
-  if (empty) empty.style.display = 'none';
-
-  list.innerHTML = allVisible.map(c => {
-    const isIncoming = c.toId === currentUser.id;
-    const isAccepted = c.status === 'accepted';
-    const other = byId(isIncoming ? c.fromId : c.toId);
-    const dateStr = new Date(c.date + 'T12:00').toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
-    const timeStr = c.time ? ` at ${c.time}` : '';
-    const borderCol = isAccepted ? 'rgba(61,220,151,0.35)' : isIncoming ? 'rgba(34,224,194,0.3)' : 'rgba(255,200,0,0.2)';
-    const bgCol     = isAccepted ? 'rgba(61,220,151,0.04)'  : isIncoming ? 'rgba(34,224,194,0.04)' : 'rgba(255,200,0,0.03)';
-
-    return `
-      <div class="pending-card" style="border-color:${borderCol};background:${bgCol};">
-        <div class="pending-card-header">
-          <div style="display:flex;align-items:center;gap:10px;">
-            ${avatarHtml(other || {id:'?',name:c.fromName}, 'avatar-sm')}
-            <div>
-              <div style="font-size:13px;font-weight:700;">
-                ${isIncoming
-                  ? `${pLink(c.fromId, c.fromName)} <span style="color:var(--text-muted);font-weight:400;">challenged you</span>`
-                  : `<span style="color:var(--text-muted);font-weight:400;">You challenged</span> ${pLink(c.toId, c.toName)}`}
-              </div>
-              <div style="font-size:12px;color:var(--primary);font-weight:600;margin-top:2px;"><svg class="icon icon-calendar"><use href="#i-calendar"/></svg> ${dateStr}${timeStr}</div>
-              ${c.resort     ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:1px;"><svg class="icon icon-mountain"><use href="#i-mountain"/></svg> ${escHtml(c.resort)}</div>`  : ''}
-              ${c.judgeName  ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:1px;"><svg class="icon icon-scale"><use href="#i-scale"/></svg> Judge: <strong style="color:var(--text-secondary);">${pLink(c.judgeId, c.judgeName)}</strong></div>` : ''}
-              ${c.message    ? `<div style="font-size:11.5px;color:var(--text-secondary);margin-top:3px;font-style:italic;">"${escHtml(c.message)}"</div>` : ''}
-            </div>
-          </div>
-          <span class="badge ${isAccepted ? 'badge-success' : isIncoming ? 'badge-accent' : 'badge-muted'}" style="font-size:9px;flex-shrink:0;">
-            ${isAccepted ? '<svg class="icon icon-check"><use href="#i-check"/></svg> ACCEPTED' : isIncoming ? '<svg class="icon icon-bolt"><use href="#i-bolt"/></svg> INCOMING' : '<svg class="icon icon-upload"><use href="#i-upload"/></svg> SENT'}
-          </span>
-        </div>
-        ${isAccepted ? `
-          <div style="font-size:12px;color:var(--success);padding:6px 0 4px;"><svg class="icon icon-check"><use href="#i-check"/></svg> Challenge accepted — see you on the mountain!</div>
-          <div class="pending-card-actions">
-            <button class="btn btn-accent btn-sm" style="flex:1;justify-content:center;" onclick="startChallengeGame('${c.id}')"><svg class="icon icon-skis"><use href="#i-skis"/></svg> Start Live Game</button>
-            <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center;" onclick="cancelChallenge('${c.id}')">Remove</button>
-          </div>` :
-        isIncoming ? `
-          <div class="pending-card-actions">
-            <button class="btn btn-accent btn-sm" style="flex:1;justify-content:center;" onclick="acceptChallenge('${c.id}')"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Accept</button>
-            <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center;" onclick="declineChallenge('${c.id}')">Decline</button>
-          </div>` : `
-          <div class="pending-card-actions">
-            <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center;" onclick="cancelChallenge('${c.id}')">Cancel Challenge</button>
-          </div>`}
-      </div>`;
-  }).join('');
-}
-
 // ═══════════════════════════════════════════════════════
 //  TOURNAMENTS
 // ═══════════════════════════════════════════════════════
@@ -14901,7 +14805,7 @@ function renderTournaments() {
 
   // Pending invites for me
   const pendingInvites = all.filter(t =>
-    (t.invitees || []).some(i => i.id === currentUser.id && i.status === 'pending')
+    (t.invitees || []).some(i => i.id === currentUser.id && i.status === 'pending') && notifFresh(t.createdAt)
   );
   const invCard = document.getElementById('tourney-invites-card');
   const invList = document.getElementById('tourney-invite-list');
@@ -15411,17 +15315,214 @@ function pickRRWinner(tourneyId, matchId) {
   document.body.appendChild(div);
 }
 
+// ── Notification expiry ──────────────────────────────────
+// Requests auto-expire so the inbox never clogs: 7 days for everything,
+// 2 hours for live invites (a stale live invite can't be played anyway).
+// The client hides expired items; the daily expireNotifications Cloud
+// Function deletes them for real.
+const NOTIF_TTL_MS       = 7 * 864e5;
+const LIVE_INVITE_TTL_MS = 2 * 36e5;
+
+function _notifTs(v) {
+  if (typeof v === 'number') return v;
+  const t = Date.parse(v || '');
+  return isNaN(t) ? 0 : t;
+}
+
+// Items with no timestamp (old data) never expire client-side.
+function notifFresh(ts, ttl = NOTIF_TTL_MS) {
+  const t = _notifTs(ts);
+  return !t || Date.now() - t < ttl;
+}
+
+// An accepted challenge stays until the day after it's scheduled for.
+function challengeFresh(c) {
+  if (c.status === 'accepted') {
+    const day = Date.parse((c.date || '') + 'T23:59');
+    return isNaN(day) || Date.now() < day + 864e5;
+  }
+  return notifFresh(c.createdAt);
+}
+
+function _ago(ts) {
+  const s = Math.max(0, (Date.now() - _notifTs(ts)) / 1000);
+  if (s < 60)        return 'just now';
+  if (s < 3600)      return Math.floor(s / 60) + 'm ago';
+  if (s < 86400)     return Math.floor(s / 3600) + 'h ago';
+  if (s < 7 * 86400) return Math.floor(s / 86400) + 'd ago';
+  return dateFmt(_notifTs(ts));
+}
+
+// Everything the inbox shows, already filtered for expiry and blocks.
+function inboxItems() {
+  if (!currentUser) return { action: [], waiting: [] };
+  const me = currentUser.id;
+  const action = [], waiting = [];
+  (S.friendRequests || [])
+    .filter(r => r.toId === me && r.status === 'pending' && !isBlocked(r.fromId) && notifFresh(r.date))
+    .forEach(r => action.push({ kind: 'friend', ts: _notifTs(r.date), r }));
+  (S.liveInvites || [])
+    .filter(i => i.toId === me && i.status === 'pending' && !isBlocked(i.fromId) && notifFresh(i.createdAt, LIVE_INVITE_TTL_MS))
+    .forEach(r => action.push({ kind: 'live', ts: _notifTs(r.createdAt), r }));
+  (S.challenges || []).filter(c => !isBlocked(c.fromId) && challengeFresh(c)).forEach(c => {
+    const ts = _notifTs(c.createdAt);
+    if (c.status === 'pending' && c.toId === me)        action.push({ kind: 'challenge', ts, r: c });
+    else if (c.status === 'accepted' && (c.toId === me || c.fromId === me)) action.push({ kind: 'challenge', ts, r: c });
+    else if (c.status === 'pending' && c.fromId === me) waiting.push({ kind: 'challenge', ts, r: c });
+  });
+  (S.tournaments || [])
+    .filter(t => (t.invitees || []).some(i => i.id === me && i.status === 'pending') && notifFresh(t.createdAt))
+    .forEach(t => action.push({ kind: 'tourney', ts: _notifTs(t.createdAt), r: t }));
+  (S.pending || []).filter(r => r.status === 'pending' && notifFresh(r.date)).forEach(r => {
+    if (r.opponentId === me)      action.push({ kind: 'result', ts: _notifTs(r.date), r });
+    else if (r.reporterId === me) waiting.push({ kind: 'sent', ts: _notifTs(r.date), r });
+  });
+  action.sort((a, b) => b.ts - a.ts);
+  waiting.sort((a, b) => b.ts - a.ts);
+  return { action, waiting };
+}
+
+function _notifRow({ who, text, meta, body = '', actions = '', tone = 'primary' }, i) {
+  return `
+    <div class="notif-row notif-${tone}" style="--i:${Math.min(i, 12)}">
+      <div class="notif-avatar">${who}</div>
+      <div class="notif-main">
+        <div class="notif-text">${text}</div>
+        <div class="notif-meta">${meta}</div>
+        ${body}
+        ${actions ? `<div class="notif-actions">${actions}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+function _notifHtml(item, i) {
+  const r = item.r;
+  const when = _ago(item.ts);
+  const av = (id, name) => avatarHtml(byId(id) || { id, name }, 'avatar-sm');
+  switch (item.kind) {
+    case 'friend':
+      return _notifRow({
+        who: av(r.fromId, r.fromName),
+        text: `${pLink(r.fromId, r.fromName)} <span class="notif-dim">wants to be friends</span>`,
+        meta: when,
+        actions: `
+          <button class="btn btn-primary btn-sm" onclick="acceptFriendRequest('${r.fromId}')"><svg class="icon icon-check"><use href="#i-check"/></svg> Accept</button>
+          <button class="btn btn-ghost btn-sm" onclick="declineFriendRequest('${r.fromId}')">Decline</button>`
+      }, i);
+    case 'live': {
+      const isJudge = r.role === 'judge';
+      const extras = isJudge ? '' :
+        `${r.judgeId ? ` · <svg class="icon icon-scale"><use href="#i-scale"/></svg> ${escHtml(r.judgeName || byId(r.judgeId)?.name || 'A judge')} judging` : ''}${r.handicap ? ' · Handicap' : ''}`;
+      return _notifRow({
+        tone: isJudge ? 'primary' : 'accent',
+        who: av(r.fromId, r.fromName),
+        text: `${pLink(r.fromId, r.fromName)} <span class="notif-dim">${isJudge ? 'wants you to judge' : 'challenged you to a live game'}</span>`,
+        meta: `<span class="notif-tag">${isJudge ? 'JUDGE' : 'LIVE'}</span> ${when}${isJudge ? ` · ${escHtml(byId(r.p1Id)?.name || r.fromName)} vs ${escHtml(byId(r.p2Id)?.name || r.toName)}` : extras}`,
+        actions: `
+          <button class="btn ${isJudge ? 'btn-primary' : 'btn-accent'} btn-sm" onclick="acceptLiveInvite('${r.id}')">${isJudge ? 'Accept &amp; judge' : 'Accept &amp; play'}</button>
+          <button class="btn btn-ghost btn-sm" onclick="declineLiveInvite('${r.id}')">Decline</button>`
+      }, i);
+    }
+    case 'challenge': {
+      const incoming = r.toId === currentUser.id;
+      const accepted = r.status === 'accepted';
+      const dateStr = new Date(r.date + 'T12:00').toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
+      const plan = `<svg class="icon icon-calendar"><use href="#i-calendar"/></svg> ${dateStr}${r.time ? ` at ${escHtml(r.time)}` : ''}${r.resort ? ` · ${escHtml(r.resort)}` : ''}${r.judgeName ? ` · Judge ${escHtml(r.judgeName)}` : ''}`;
+      const text = accepted
+        ? `Challenge with ${incoming ? pLink(r.fromId, r.fromName) : pLink(r.toId, r.toName)} <span class="notif-dim">is on</span>`
+        : incoming
+          ? `${pLink(r.fromId, r.fromName)} <span class="notif-dim">challenged you</span>`
+          : `<span class="notif-dim">Waiting on</span> ${pLink(r.toId, r.toName)} <span class="notif-dim">to accept your challenge</span>`;
+      const actions = accepted
+        ? `<button class="btn btn-accent btn-sm" onclick="startChallengeGame('${r.id}')"><svg class="icon icon-skis"><use href="#i-skis"/></svg> Start live game</button>
+           <button class="btn btn-ghost btn-sm" onclick="cancelChallenge('${r.id}')">Remove</button>`
+        : incoming
+          ? `<button class="btn btn-accent btn-sm" onclick="acceptChallenge('${r.id}')">Accept</button>
+             <button class="btn btn-ghost btn-sm" onclick="declineChallenge('${r.id}')">Decline</button>`
+          : `<button class="btn btn-ghost btn-sm" onclick="cancelChallenge('${r.id}')">Cancel</button>`;
+      return _notifRow({
+        tone: accepted ? 'success' : 'accent',
+        who: av(incoming ? r.fromId : r.toId, incoming ? r.fromName : r.toName),
+        text,
+        meta: `${plan} · ${when}`,
+        body: r.message ? `<div class="notif-quote">"${escHtml(r.message)}"</div>` : '',
+        actions
+      }, i);
+    }
+    case 'tourney':
+      return _notifRow({
+        who: `<div class="notif-glyph"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg></div>`,
+        text: `${pLink(r.creatorId, r.creatorName)} <span class="notif-dim">invited you to</span> ${escHtml(r.name)}`,
+        meta: `${r.format === 'single-elim' ? 'Single elimination' : 'Round robin'}${r.dateVal ? ' · ' + dateFmt(r.dateVal + 'T12:00') : ''} · ${when}`,
+        actions: `
+          <button class="btn btn-primary btn-sm" onclick="acceptTourneyInvite('${r.id}');renderConfirmations()">Join</button>
+          <button class="btn btn-ghost btn-sm" onclick="declineTourneyInvite('${r.id}');renderConfirmations()">Decline</button>`
+      }, i);
+    case 'result': {
+      const won = r.winnerId === currentUser.id;
+      const myStrikes = byId(currentUser.id)?.logStrikes || 0;
+      const theirStrikes = byId(r.reporterId)?.logStrikes || 0;
+      return _notifRow({
+        tone: 'warning',
+        who: av(r.reporterId, r.reporterName),
+        text: `${pLink(r.reporterId, r.reporterName)} <span class="notif-dim">logged a ${won ? 'win for you' : 'loss for you'}. Confirm?</span>`,
+        meta: `${when}${r.score ? ` · ${escHtml(r.score)}` : ''}`,
+        body: `
+          <div class="notif-result">
+            <span class="badge badge-success">W</span> ${pLink(r.winnerId, r.winnerName, 'font-weight:700;')}
+            <span class="notif-dim">def.</span>
+            <span class="badge badge-danger">L</span> ${pLink(r.loserId, r.loserName, 'font-weight:600;')}
+          </div>
+          ${r.tricks?.length ? `<div class="notif-quote">Tricks: ${escHtml(r.tricks.join(', '))}</div>` : ''}
+          ${r.notes ? `<div class="notif-quote">${escHtml(r.notes)}</div>` : ''}
+          ${r.clipUrl ? renderStoredClip(r.clipUrl) : ''}
+          ${myStrikes || theirStrikes ? `<div class="notif-strikes"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Dispute strikes: you ${myStrikes}/3 · ${escHtml(r.reporterName)} ${theirStrikes}/3</div>` : ''}`,
+        actions: `
+          <button class="btn btn-primary btn-sm" onclick="confirmGame('${r.id}')"><svg class="icon icon-check"><use href="#i-check"/></svg> Confirm</button>
+          <button class="btn btn-danger btn-sm" onclick="disputeGame('${r.id}')"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Dispute</button>`
+      }, i);
+    }
+    case 'sent': {
+      const opp = byId(r.opponentId);
+      return _notifRow({
+        tone: 'muted',
+        who: av(r.opponentId, opp?.name || (r.winnerName === currentUser.name ? r.loserName : r.winnerName)),
+        text: `${pLink(r.winnerId, r.winnerName)} <span class="notif-dim">def.</span> ${pLink(r.loserId, r.loserName)}`,
+        meta: `Waiting on ${escHtml(opp?.name || 'opponent')} to confirm · ${when}`,
+        actions: `<button class="btn btn-ghost btn-sm" onclick="cancelPending('${r.id}')">Cancel</button>`
+      }, i);
+    }
+  }
+  return '';
+}
+
+function renderConfirmations() {
+  if (!currentUser) return;
+  const list = document.getElementById('notif-list');
+  if (!list) return;
+  const { action, waiting } = inboxItems();
+  if (!action.length && !waiting.length) {
+    list.innerHTML = `
+      <div class="empty" style="padding:40px 0;">
+        <div class="empty-glyph"><svg class="icon icon-bell"><use href="#i-bell"/></svg></div>
+        <h3>You're all caught up</h3>
+        <p>Friend requests, duel invites and results to confirm show up here.</p>
+      </div>`;
+    return;
+  }
+  let i = 0;
+  list.innerHTML =
+    action.map(it => _notifHtml(it, i++)).join('') +
+    (waiting.length
+      ? `<div class="notif-divider">Waiting on others</div>` + waiting.map(it => _notifHtml(it, i++)).join('')
+      : '');
+}
+
 function checkNotifications() {
   if (!currentUser) return;
-  const gameCount      = S.pending.filter(r => r.opponentId === currentUser.id && r.status === 'pending').length;
-  const inviteCount    = S.liveInvites.filter(i => i.toId === currentUser.id && i.status === 'pending' && !isBlocked(i.fromId)).length;
-  const friendCount    = (S.friendRequests || []).filter(r => r.toId === currentUser.id && r.status === 'pending').length;
-  const challengeCount  = (S.challenges || []).filter(c => c.toId === currentUser.id && c.status === 'pending' && !isBlocked(c.fromId)).length;
-  const tourneyCount    = (S.tournaments || []).filter(t =>
-    (t.invitees||[]).some(i => i.id === currentUser.id && i.status === 'pending')
-  ).length;
-  const total = gameCount + inviteCount + friendCount + challengeCount; // tourneyCount excluded — tournaments tab has its own badge
-  // Update tournaments badge
+  const { action } = inboxItems();
+  const total = action.length;
+  const tourneyCount = action.filter(it => it.kind === 'tourney').length;
   const tb = document.getElementById('tournaments-badge');
   if (tb) { if (tourneyCount > 0) { tb.textContent = tourneyCount; tb.style.display='inline-flex'; } else { tb.style.display='none'; } }
   updateMessagesBadge();
@@ -15434,197 +15535,16 @@ function checkNotifications() {
       badge.style.display = 'none';
     }
   }
-  // Inbox + Tourneys both live inside the More sheet now — surface a combined
-  // count on the More tab itself so nothing pending gets missed behind it.
+  // Requests + Tourneys both live inside the More sheet — surface the count
+  // on the More tab itself so nothing pending gets missed behind it.
   const moreBadge = document.getElementById('more-badge');
   if (moreBadge) {
-    const moreTotal = total + tourneyCount;
-    if (moreTotal > 0) {
-      moreBadge.textContent = moreTotal > 9 ? '9+' : moreTotal;
+    if (total > 0) {
+      moreBadge.textContent = total > 9 ? '9+' : total;
       moreBadge.style.display = 'inline-flex';
     } else {
       moreBadge.style.display = 'none';
     }
-  }
-}
-
-function renderConfirmations() {
-  if (!currentUser) return;
-
-  // ── Match Challenges ──
-  renderChallenges();
-
-  // ── Friend Requests ──
-  const myFriendReqs = (S.friendRequests || []).filter(r => r.toId === currentUser.id && r.status === 'pending');
-  document.getElementById('friend-req-count').textContent = myFriendReqs.length;
-  const frList  = document.getElementById('friend-req-list');
-  const frEmpty = document.getElementById('friend-req-empty');
-  if (!myFriendReqs.length) {
-    frList.innerHTML = '';
-    frEmpty.style.display = 'block';
-  } else {
-    frEmpty.style.display = 'none';
-    frList.innerHTML = myFriendReqs.map(r => `
-      <div class="pending-card" style="border-color:rgba(255,62,127,0.2);background:rgba(255,62,127,0.03);">
-        <div class="pending-card-header">
-          <div style="display:flex;align-items:center;gap:10px;">
-            ${avatarHtml(byId(r.fromId) || {id:r.fromId, name:r.fromName}, 'avatar-sm')}
-            <div>
-              <div style="font-size:13px;font-weight:700;">${pLink(r.fromId, r.fromName)} <span style="color:var(--text-muted);font-weight:400;">wants to be friends</span></div>
-              <div style="font-size:11.5px;color:var(--text-muted);">${dateFmt(r.date)}</div>
-            </div>
-          </div>
-        </div>
-        <div class="pending-card-actions">
-          <button class="btn btn-primary btn-sm" style="flex:1;justify-content:center;" onclick="acceptFriendRequest('${r.fromId}')"><svg class="icon icon-check"><use href="#i-check"/></svg> Accept</button>
-          <button class="btn btn-ghost btn-sm"   style="flex:1;justify-content:center;" onclick="declineFriendRequest('${r.fromId}')">Decline</button>
-        </div>
-      </div>`).join('');
-  }
-
-  // ── Live Invites ──
-  const myInvites = S.liveInvites.filter(i => i.toId === currentUser.id && i.status === 'pending' && !isBlocked(i.fromId));
-  document.getElementById('invite-count').textContent = myInvites.length;
-  const inviteList  = document.getElementById('invite-list');
-  const inviteEmpty = document.getElementById('invite-empty');
-  if (!myInvites.length) {
-    inviteList.innerHTML = '';
-    inviteEmpty.style.display = 'block';
-  } else {
-    inviteEmpty.style.display = 'none';
-    inviteList.innerHTML = myInvites.map(inv => {
-      const isJudge = inv.role === 'judge';
-      return `
-      <div class="pending-card" style="border-color:${isJudge ? 'rgba(255,62,127,0.3)' : 'rgba(34,224,194,0.3)'};background:${isJudge ? 'rgba(255,62,127,0.04)' : 'rgba(34,224,194,0.04)'};">
-        <div class="pending-card-header">
-          <div style="display:flex;align-items:center;gap:10px;">
-            ${avatarHtml(byId(inv.fromId) || {id:inv.fromId, name:inv.fromName}, 'avatar-sm')}
-            <div>
-              <div style="font-size:13px;font-weight:700;">${pLink(inv.fromId, inv.fromName)}
-                <span style="color:var(--text-muted);font-weight:400;">
-                  ${isJudge ? 'invited you to judge a live game' : 'challenged you to a live game'}
-                </span>
-              </div>
-              <div style="font-size:11.5px;color:var(--text-muted);">${dateFmt(inv.createdAt)}</div>
-            </div>
-          </div>
-          <span class="badge ${isJudge ? 'badge-primary' : 'badge-accent'}" style="font-size:9px;">${isJudge ? '<svg class="icon icon-scale"><use href="#i-scale"/></svg> JUDGE' : 'LIVE'}</span>
-        </div>
-        <div style="background:rgba(0,0,0,0.25);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:12px;font-size:13px;">
-          ${pLink(inv.p1Id, byId(inv.p1Id)?.name || inv.fromName, 'font-weight:700;')}
-          <span style="color:var(--text-muted);"> vs </span>
-          ${pLink(inv.p2Id, byId(inv.p2Id)?.name || inv.toName, 'font-weight:700;')}
-        </div>
-        <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">
-          ${isJudge
-            ? 'You\'ve been asked to be the neutral judge — you\'ll call all tricks.'
-            : `Accept to start the live SKI game — ratings update when it ends.${inv.judgeId ? ` <svg class="icon icon-scale"><use href="#i-scale"/></svg> ${inv.judgeName || byId(inv.judgeId)?.name || 'A judge'} will call tricks.` : ''}${inv.handicap ? ' <svg class="icon icon-skis"><use href="#i-skis"/></svg> Handicap mode.' : ''}`}
-        </div>
-        <div class="pending-card-actions">
-          <button class="btn ${isJudge ? 'btn-primary' : 'btn-accent'} btn-sm" style="flex:1;justify-content:center;"
-            onclick="acceptLiveInvite('${inv.id}')">${isJudge ? '<svg class="icon icon-scale"><use href="#i-scale"/></svg> Accept — I\'ll Judge' : '<svg class="icon icon-skier"><use href="#i-skier"/></svg> Accept &amp; Play'}</button>
-          <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center;"
-            onclick="declineLiveInvite('${inv.id}')">Decline</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  const myInbox = S.pending.filter(r => r.opponentId === currentUser.id && r.status === 'pending');
-  const mySent  = S.pending.filter(r => r.reporterId === currentUser.id && r.status === 'pending');
-
-  // ── Inbox ──
-  document.getElementById('inbox-count').textContent = myInbox.length;
-  const inboxList  = document.getElementById('inbox-list');
-  const inboxEmpty = document.getElementById('inbox-empty');
-
-  if (!myInbox.length) {
-    inboxList.innerHTML = '';
-    inboxEmpty.style.display = 'block';
-  } else {
-    inboxEmpty.style.display = 'none';
-    inboxList.innerHTML = myInbox.map(r => {
-      const isWin = r.winnerId === currentUser.id;
-      return `
-      <div class="pending-card">
-        <div class="pending-card-header">
-          <div style="display:flex;align-items:center;gap:10px;">
-            ${avatarHtml(byId(r.reporterId) || {id:r.reporterId, name:r.reporterName}, 'avatar-sm')}
-            <div>
-              <div style="font-size:13px;font-weight:700;">${pLink(r.reporterId, r.reporterName)} <span style="color:var(--text-muted);font-weight:400;">logged a result</span></div>
-              <div style="font-size:11.5px;color:var(--text-muted);">${dateFmt(r.date)}</div>
-            </div>
-          </div>
-          <span class="badge-pending">PENDING</span>
-        </div>
-
-        <div style="background:rgba(0,0,0,0.25);border-radius:var(--radius-sm);padding:14px 16px;margin-bottom:4px;">
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-            <span class="badge badge-success" style="min-width:24px;text-align:center;">W</span>
-            ${pLink(r.winnerId, r.winnerName, 'font-weight:700;font-size:14px;')}
-            ${r.winnerId === currentUser.id ? '<span style="font-size:11px;color:var(--success);">(you)</span>' : ''}
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="badge badge-danger" style="min-width:24px;text-align:center;">L</span>
-            ${pLink(r.loserId, r.loserName, 'font-weight:600;font-size:14px;color:var(--text-secondary);')}
-            ${r.loserId === currentUser.id ? '<span style="font-size:11px;color:var(--danger);">(you)</span>' : ''}
-          </div>
-          ${r.score ? `<div style="font-size:13px;font-weight:700;color:var(--text-secondary);margin-top:8px;letter-spacing:.5px;"><svg class="icon icon-skier"><use href="#i-skier"/></svg> ${escHtml(r.score)}</div>` : ''}
-          ${r.tricks?.length ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;"><svg class="icon icon-skis"><use href="#i-skis"/></svg> Tricks: ${escHtml(r.tricks.join(', '))}</div>` : ''}
-          ${r.notes ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;font-style:italic;">${escHtml(r.notes)}</div>` : ''}
-          ${r.clipUrl ? renderStoredClip(r.clipUrl) : ''}
-        </div>
-
-        <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">
-          Does this result look right to you? Confirming will update both players' ratings.
-        </div>
-
-        ${(() => {
-          const myStrikes       = byId(currentUser?.id)?.logStrikes || 0;
-          const reporterStrikes = byId(r.reporterId)?.logStrikes || 0;
-          if (!myStrikes && !reporterStrikes) return '';
-          return `<div style="display:flex;gap:12px;font-size:11.5px;color:var(--warning);margin-bottom:10px;padding:7px 10px;background:rgba(255,196,0,0.06);border-radius:6px;border:1px solid rgba(255,196,0,0.18);">
-            <svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Dispute strikes — You: ${myStrikes}/3 · ${r.reporterName}: ${reporterStrikes}/3
-          </div>`;
-        })()}
-
-        <div class="pending-card-actions">
-          <button class="btn btn-primary btn-sm" style="flex:1;justify-content:center;" onclick="confirmGame('${r.id}')"><svg class="icon icon-check-circle icon-success"><use href="#i-check-circle"/></svg> Confirm Result</button>
-          <button class="btn btn-danger btn-sm"  style="flex:1;justify-content:center;" onclick="disputeGame('${r.id}')"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Dispute</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  // ── Sent ──
-  document.getElementById('sent-count').textContent = mySent.length;
-  const sentList  = document.getElementById('sent-list');
-  const sentEmpty = document.getElementById('sent-empty');
-
-  if (!mySent.length) {
-    sentList.innerHTML = '';
-    sentEmpty.style.display = 'block';
-  } else {
-    sentEmpty.style.display = 'none';
-    sentList.innerHTML = mySent.map(r => {
-      const opponent = byId(r.opponentId);
-      return `
-      <div class="sent-card">
-        ${avatarHtml(byId(r.opponentId) || {id:r.opponentId, name:r.winnerName === currentUser.name ? r.loserName : r.winnerName}, 'avatar-sm')}
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:13.5px;font-weight:600;">
-            ${pLink(r.winnerId, r.winnerName)} <span style="color:var(--text-muted);font-weight:400;">def.</span> ${pLink(r.loserId, r.loserName)}
-          </div>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
-            Waiting on ${pLink(r.opponentId, opponent?.name || 'opponent', 'color:var(--text-secondary);font-weight:700;')} · ${dateFmt(r.date)}
-          </div>
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
-          <span class="badge-pending">PENDING</span>
-          <button class="btn btn-ghost btn-sm" onclick="cancelPending('${r.id}')" title="Cancel submission"><svg class="icon icon-close"><use href="#i-close"/></svg> Cancel</button>
-        </div>
-      </div>`;
-    }).join('');
   }
 }
 
@@ -15980,11 +15900,11 @@ function startPolling() {
 
       // Sync notification count for incoming invites / confirmations / friend requests
       const freshInviteCount  = (fresh.liveInvites || [])
-        .filter(i => i.toId === currentUser.id && i.status === 'pending').length;
+        .filter(i => i.toId === currentUser.id && i.status === 'pending' && notifFresh(i.createdAt, LIVE_INVITE_TTL_MS)).length;
       const freshGameCount    = (fresh.pending || [])
-        .filter(r => r.opponentId === currentUser.id && r.status === 'pending').length;
+        .filter(r => r.opponentId === currentUser.id && r.status === 'pending' && notifFresh(r.date)).length;
       const freshFriendCount  = (fresh.friendRequests || [])
-        .filter(r => r.toId === currentUser.id && r.status === 'pending').length;
+        .filter(r => r.toId === currentUser.id && r.status === 'pending' && notifFresh(r.date)).length;
       const freshTotal = freshInviteCount + freshGameCount + freshFriendCount;
       const badge = document.getElementById('inbox-badge');
       const curTotal = badge ? (parseInt(badge.textContent) || 0) : 0;
