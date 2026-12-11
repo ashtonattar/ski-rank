@@ -2043,7 +2043,7 @@
     }
     /* Top gradient for status chips */
     .cotw-ribbon {
-      position:absolute; top:calc(80px + env(safe-area-inset-top, 0px)); left:14px; z-index:3;
+      position:absolute; top:calc(122px + env(safe-area-inset-top, 0px)); left:14px; z-index:3;
       display:inline-flex; align-items:center; gap:6px;
       padding:6px 12px 6px 10px; border-radius:99px;
       font-size:11px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:#1a1205;
@@ -2055,6 +2055,62 @@
       .cotw-ribbon { animation:cotwIn .5s cubic-bezier(.22,1,.36,1) .15s both; }
       @keyframes cotwIn { from { opacity:0; transform:translateY(-8px) scale(.92); } to { opacity:1; transform:none; } }
     }
+    /* For You | This Week toggle over the reels, and the This Week board */
+    #view-explore { position:relative; }
+    .explore-seg {
+      position:absolute; top:calc(72px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%);
+      z-index:6; display:flex; gap:2px; padding:3px; border-radius:99px;
+      background:rgba(0,0,0,.42); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+      border:1px solid rgba(255,255,255,.12);
+    }
+    .explore-seg button {
+      display:inline-flex; align-items:center; gap:5px;
+      border:0; background:transparent; color:rgba(255,255,255,.62);
+      font:inherit; font-size:13px; font-weight:700; padding:7px 14px; border-radius:99px; cursor:pointer;
+      transition:background .2s ease, color .2s ease;
+    }
+    .explore-seg button .icon { width:13px; height:13px; }
+    .explore-seg button.active { background:rgba(255,255,255,.95); color:#0b0d10; }
+    .explore-seg button[data-tab="week"].active { background:linear-gradient(135deg,#ffd76a,#ffb020); color:#1a1205; }
+    .cotw-board {
+      position:absolute; inset:0; z-index:5; overflow-y:auto; -webkit-overflow-scrolling:touch;
+      background:var(--bg-base, #0b0d10);
+      padding:calc(124px + env(safe-area-inset-top, 0px)) 16px calc(120px + env(safe-area-inset-bottom, 0px));
+    }
+    .cotw-board[hidden] { display:none; }
+    .cotw-inner { max-width:480px; margin:0 auto; }
+    .cotw-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:14px; }
+    .cotw-head h2 { font-size:20px; font-weight:800; margin:0; }
+    .cotw-clock { font-size:12px; font-weight:700; color:#ffb020; white-space:nowrap; }
+    .cotw-champ {
+      display:flex; align-items:center; gap:12px; padding:12px; margin-bottom:18px; cursor:pointer;
+      border-radius:var(--radius-lg, 16px); border:1px solid rgba(255,176,32,.35);
+      background:linear-gradient(135deg,rgba(255,215,106,.14),rgba(255,176,32,.04));
+    }
+    .cotw-champ-label { font-size:10.5px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:#ffb020; margin-bottom:3px; }
+    .cotw-thumb {
+      position:relative; flex:none; width:52px; height:68px; border-radius:10px; overflow:hidden; background:#16191e;
+      display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.5);
+    }
+    .cotw-champ .cotw-thumb { width:60px; height:80px; }
+    .cotw-thumb video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+    .cotw-row {
+      display:flex; align-items:center; gap:12px; padding:10px 4px; cursor:pointer;
+      border-bottom:1px solid var(--border, rgba(255,255,255,.08));
+    }
+    .cotw-row:last-child { border-bottom:0; }
+    .cotw-rank { flex:none; width:24px; text-align:center; font-size:16px; font-weight:800; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+    .cotw-row:nth-child(1) .cotw-rank { color:#ffb020; }
+    .cotw-row:nth-child(2) .cotw-rank { color:#c9d1dc; }
+    .cotw-row:nth-child(3) .cotw-rank { color:#d08a52; }
+    .cotw-who { flex:1; min-width:0; }
+    .cotw-name { font-size:14.5px; font-weight:700; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cotw-sub { font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+    .cotw-pts { flex:none; text-align:right; }
+    .cotw-pts strong { display:block; font-size:16px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--text-primary); }
+    .cotw-pts span { font-size:11px; color:var(--text-muted); }
+    .cotw-rules { margin-top:18px; font-size:12px; line-height:1.55; color:var(--text-muted); text-align:center; }
+    .cotw-empty { text-align:center; padding:28px 12px; color:var(--text-muted); font-size:13.5px; }
     .reel-overlay-top {
       position: absolute;
       top: 0; left: 0; right: 0;
@@ -3990,6 +4046,11 @@
 
     <!-- ─── EXPLORE ─── -->
     <div id="view-explore" class="view">
+      <div class="explore-seg" role="tablist" aria-label="Explore">
+        <button type="button" role="tab" data-tab="feed" class="active" aria-selected="true" onclick="setExploreTab('feed')">For You</button>
+        <button type="button" role="tab" data-tab="week" aria-selected="false" onclick="setExploreTab('week')"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> This Week</button>
+      </div>
+      <div id="cotw-board" class="cotw-board" hidden></div>
       <div id="explore-feed" class="explore-feed"></div>
       <div id="explore-empty" style="display:none;text-align:center;padding:72px 24px 80px;color:var(--text-muted);">
         <div class="empty-glyph"><svg class="icon icon-clapper"><use href="#i-clapper"/></svg></div>
@@ -11850,6 +11911,7 @@ function renderExplore() {
   }).join('');
 
   _alignPostClipFab();
+  if (_exploreTab === 'week') renderCotwBoard();
 
   // Auto-play first video when view loads, respect mute state
   setupReelObserver();
@@ -11957,7 +12019,7 @@ function setupReelObserver() {
     entries.forEach(entry => {
       const vid = entry.target.querySelector('video.reel-video');
       if (!vid) return;
-      if (entry.isIntersecting) {
+      if (entry.isIntersecting && _exploreTab === 'feed') {
         vid.muted = _reelMuted;
         if (vid.paused) vid.play().catch(() => {});
       } else {
@@ -13121,6 +13183,119 @@ function currentClipOfWeek() {
     }
   }
   return best;
+}
+
+// ── Explore: For You | This Week ──
+// "This Week" is the live Clip of the Week race: clips posted since Monday,
+// ranked by the same score the weekly crown uses, plus last week's winner.
+let _exploreTab = 'feed';
+let _cotwClock = null;
+
+function setExploreTab(tab) {
+  if (tab === _exploreTab) return;
+  _exploreTab = tab;
+  document.querySelectorAll('.explore-seg button').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on);
+  });
+  const board = document.getElementById('cotw-board');
+  const feed  = document.getElementById('explore-feed');
+  clearInterval(_cotwClock);
+  if (tab === 'week') {
+    feed?.querySelectorAll('video').forEach(v => v.pause());
+    board.hidden = false;
+    board.scrollTop = 0;
+    renderCotwBoard(true);
+    _cotwClock = setInterval(() => {
+      if (!document.getElementById('view-explore')?.classList.contains('active')) return;
+      const el = document.getElementById('cotw-clock');
+      if (el) el.textContent = _cotwCountdown();
+    }, 30000);
+    track('cotw_board_opened');
+  } else {
+    board.hidden = true;
+    // Resume whichever reel is on screen
+    const h = feed?.clientHeight || window.innerHeight;
+    const card = feed?.children[Math.round((feed?.scrollTop || 0) / h)];
+    const vid = card?.querySelector('video.reel-video');
+    if (vid) { vid.muted = _reelMuted; vid.play().catch(() => {}); }
+  }
+}
+
+function _cotwCountdown() {
+  const left = cotwWeekStart(Date.now()) + COTW_WEEK_MS - Date.now();
+  const d = Math.floor(left / 864e5), h = Math.floor(left % 864e5 / 36e5), m = Math.floor(left % 36e5 / 6e4);
+  return `Crowned in ${d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`}`;
+}
+
+function _cotwThumb(item) {
+  if (/youtube\.com|youtu\.be|vimeo\.com/.test(item.clipUrl) || item.clipUrl.startsWith('idb:'))
+    return `<div class="cotw-thumb"><svg class="icon icon-clapper"><use href="#i-clapper"/></svg></div>`;
+  return `<div class="cotw-thumb"><video muted playsinline preload="metadata" ${clipVideoSrcAttrs(item.clipUrl, '#t=0.5')}></video></div>`;
+}
+
+function _cotwWho(item) {
+  if (item._type === 'clip') {
+    const p = byId(item.posterId);
+    return { name: p?.name || 'Rider', sub: item.caption ? maskBlockedLanguage(item.caption) : (item.resort || 'Clip') };
+  }
+  const w = byId(item.winnerId), l = byId(item.loserId);
+  return { name: w?.name || 'Rider', sub: `defeated ${l?.name || 'rider'}${item.tricks?.length ? ' · ' + item.tricks.join(' · ') : ''}` };
+}
+
+function renderCotwBoard(animate) {
+  const board = document.getElementById('cotw-board');
+  if (!board) return;
+  const feed = buildExploreFeed();
+  const weekStart = cotwWeekStart(Date.now());
+  const race = feed
+    .filter(it => it.date >= weekStart && it.date < weekStart + COTW_WEEK_MS)
+    .map(it => ({ it, sc: clipOfWeekScore(it) }))
+    .sort((a, b) => b.sc.score - a.sc.score || b.sc.likers - a.sc.likers || a.it.date - b.it.date);
+
+  const champId = currentClipOfWeek()?.itemId;
+  const champ = champId ? feed.find(it => it.id === champId) : null;
+  const champWho = champ && _cotwWho(champ);
+
+  board.innerHTML = `<div class="cotw-inner">
+    <div class="cotw-head"><h2>Clip of the Week</h2><span class="cotw-clock" id="cotw-clock">${_cotwCountdown()}</span></div>
+    ${champ ? `<div class="cotw-champ" onclick="openCotwClip('${champ.id}')">
+      ${_cotwThumb(champ)}
+      <div class="cotw-who">
+        <div class="cotw-champ-label"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> Last week's winner</div>
+        <div class="cotw-name">${escHtml(champWho.name)}</div>
+        <div class="cotw-sub">${escHtml(champWho.sub)}</div>
+      </div>
+      <span style="flex:none;color:var(--text-muted);font-size:20px;">›</span>
+    </div>` : ''}
+    <div class="sec-label" style="margin:0 0 4px;">This week's race</div>
+    ${race.length ? `<div class="cotw-list">${race.map(({ it, sc }, i) => {
+      const who = _cotwWho(it);
+      const comments = (sc.score - sc.likers) / 2;
+      return `<div class="cotw-row" onclick="openCotwClip('${it.id}')">
+        <div class="cotw-rank">${i + 1}</div>
+        ${_cotwThumb(it)}
+        <div class="cotw-who"><div class="cotw-name">${escHtml(who.name)}</div><div class="cotw-sub">${escHtml(who.sub)}</div></div>
+        <div class="cotw-pts"><strong>${sc.score}</strong><span>${sc.likers} ♥ · ${comments} 💬</span></div>
+      </div>`;
+    }).join('')}</div>`
+    : `<div class="cotw-empty">No clips posted this week yet.<br>Post one and it's in the race.${currentUser ? `<div style="margin-top:14px;"><button class="btn btn-primary btn-sm" onclick="openPostClip()">Post a Clip</button></div>` : ''}</div>`}
+    <div class="cotw-rules">Like = 1 pt · Comment = 2 pts · your own don't count.<br>The top clip when the week ends Monday gets crowned and pinned to the top of the feed all next week.</div>
+  </div>`;
+
+  if (animate && MO) {
+    const rows = board.querySelectorAll('.cotw-champ, .cotw-row');
+    if (rows.length) MO.animate(rows, { opacity:[0, 1], transform:['translateY(8px)', 'translateY(0px)'] },
+      { ...SPRING_UI, delay: MO.stagger(0.03) }).then(() => _moClear(rows));
+  }
+}
+
+function openCotwClip(itemId) {
+  track('cotw_clip_opened');
+  setExploreTab('feed');
+  const card = document.querySelector(`.reel-card[data-item-id="${itemId}"]`);
+  if (card) card.scrollIntoView({ behavior: 'instant', block: 'start' });
 }
 
 // Merge game clips + standalone clips into one ranked feed
