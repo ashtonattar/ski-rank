@@ -2071,13 +2071,15 @@
     }
     .explore-seg button .icon { width:13px; height:13px; }
     .explore-seg button.active { background:rgba(255,255,255,.95); color:#0b0d10; }
-    .explore-seg button[data-tab="week"].active { background:linear-gradient(135deg,#ffd76a,#ffb020); color:#1a1205; }
+    .explore-seg button[data-tab="week"].active { background:var(--pop); color:var(--pop-ink); }
+    .explore-seg button[data-tab="week"] .icon { transition:color .2s ease; }
+    .explore-seg button[data-tab="week"].active .icon { color:currentColor; }
     /* With the motion layer the chip slides between the two (_motionSegPill),
-       cross-fading white -> gold via the gold layer's opacity. */
+       cross-fading white -> pink via the pink layer's opacity. */
     .explore-seg .seg-pill { top:3px; bottom:3px; border-radius:99px; background:rgba(255,255,255,.95); box-shadow:none; overflow:hidden; }
     .explore-seg .seg-pill::after {
       content:''; position:absolute; inset:0; border-radius:inherit; opacity:0;
-      background:linear-gradient(135deg,#ffd76a,#ffb020); transition:opacity .25s ease;
+      background:var(--pop); transition:opacity .25s ease;
     }
     .explore-seg[data-on="week"] .seg-pill::after { opacity:1; }
     .explore-seg.seg-slide button { position:relative; z-index:1; }
@@ -2091,7 +2093,7 @@
     .cotw-inner { max-width:480px; margin:0 auto; }
     .cotw-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:14px; }
     .cotw-head h2 { font-size:20px; font-weight:800; margin:0; }
-    .cotw-clock { font-size:12px; font-weight:700; color:#ffb020; white-space:nowrap; }
+    .cotw-clock { font-size:12px; font-weight:700; color:var(--pop); white-space:nowrap; }
     .cotw-champ {
       display:flex; align-items:center; gap:12px; padding:12px; margin-bottom:18px; cursor:pointer;
       border-radius:var(--radius-lg, 16px); border:1px solid rgba(255,176,32,.35);
