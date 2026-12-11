@@ -3463,16 +3463,6 @@
       <button class="nav-btn" data-view="tournaments" onclick="moreSheetGo('tournaments')" id="nav-tournaments">
         <span class="nav-icon"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg></span><span style="flex:1;">Tourneys</span><span class="nav-badge" id="tournaments-badge" style="display:none;">0</span>
       </button>
-      <a class="nav-btn" href="mailto:ashtonattar@gmail.com?subject=Slope%20Battles%20beta%20feedback" onclick="track('feedback_opened');closeMoreSheet()" style="text-decoration:none;">
-        <span class="nav-icon"><svg class="icon icon-chat"><use href="#i-chat"/></svg></span><span style="flex:1;">Send Feedback</span>
-      </a>
-      <!-- Absolute URLs so the iOS app hands them to Safari (App Review 5.1.1 wants the policy reachable in-app) -->
-      <a class="nav-btn" href="https://ashtonattar.github.io/ski-rank/privacy.html" target="_blank" rel="noopener" onclick="closeMoreSheet()" style="text-decoration:none;">
-        <span class="nav-icon"><svg class="icon icon-lock"><use href="#i-lock"/></svg></span><span style="flex:1;">Privacy Policy</span>
-      </a>
-      <a class="nav-btn" href="https://ashtonattar.github.io/ski-rank/terms.html" target="_blank" rel="noopener" onclick="closeMoreSheet()" style="text-decoration:none;">
-        <span class="nav-icon"><svg class="icon icon-book"><use href="#i-book"/></svg></span><span style="flex:1;">Terms of Service</span>
-      </a>
       <button class="nav-btn" id="nav-install-app" onclick="installApp()" style="display:none;">
         <span class="nav-icon"><svg class="icon icon-mountain"><use href="#i-mountain"/></svg></span><span style="flex:1;">Install App</span>
       </button>
@@ -4202,6 +4192,14 @@
       <div class="card" style="margin-bottom:12px;">
         <div class="card-hdr"><span class="card-title">Blocked riders</span></div>
         <div id="prof-blocked-list"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-hdr"><span class="card-title">Help &amp; Legal</span></div>
+        <a class="btn btn-outline" style="width:100%;margin-bottom:10px;text-decoration:none;" href="mailto:ashtonattar@gmail.com?subject=Slope%20Battles%20beta%20feedback" onclick="track('feedback_opened')"><svg class="icon icon-chat"><use href="#i-chat"/></svg> Send Feedback</a>
+        <!-- Absolute URLs so the iOS app hands them to Safari (App Review 5.1.1 wants the policy reachable in-app; guests get it on the sign-up form) -->
+        <a class="btn btn-outline" style="width:100%;margin-bottom:10px;text-decoration:none;" href="https://ashtonattar.github.io/ski-rank/privacy.html" target="_blank" rel="noopener"><svg class="icon icon-lock"><use href="#i-lock"/></svg> Privacy Policy</a>
+        <a class="btn btn-outline" style="width:100%;text-decoration:none;" href="https://ashtonattar.github.io/ski-rank/terms.html" target="_blank" rel="noopener"><svg class="icon icon-book"><use href="#i-book"/></svg> Terms of Service</a>
       </div>
 
       <div class="card" style="border-color:rgba(239,68,68,0.25);">
