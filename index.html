@@ -793,7 +793,7 @@
     .card {
       background:var(--bg-card); border:1px solid var(--border);
       border-radius:var(--radius); padding:20px 22px;
-      backdrop-filter:blur(20px); position:relative;
+      position:relative;
       overflow:visible;
       box-shadow:var(--shadow-surface);
     }
@@ -1415,7 +1415,6 @@
       border-radius:var(--radius); padding:14px 18px;
       display:flex; align-items:center; gap:14px;
       margin-bottom:10px; transition:border-color .2s, transform .2s;
-      backdrop-filter:blur(20px);
     }
     .hist-entry:hover { border-color:rgba(255,62,127,0.22); transform:translateX(3px); }
 
@@ -2008,6 +2007,7 @@
       height: 100dvh;
       overflow-y: scroll;
       scroll-snap-type: y mandatory;
+      overscroll-behavior: contain;
       scrollbar-width: none;
     }
     .explore-feed::-webkit-scrollbar { display:none; }
@@ -11941,7 +11941,7 @@ function renderExplore() {
 
   // Auto-play first video when view loads, respect mute state
   setupReelObserver();
-  setupReelSwipe(feed, ranked.length);
+  setupReelSwipe(feed);
 
   // Jump to a shared reel from a `?reel=<id>` deep link. Data may still be
   // loading (Firestore sync), so leave _pendingReelId set until we actually
@@ -11983,40 +11983,17 @@ function renderExplore() {
   });
 }
 
-function setupReelSwipe(feed, cardCount) {
-  if (!feed) return;
-  let startY = 0, startX = 0, currentIdx = 0, locked = false;
+function setupReelSwipe(feed) {
+  // Touch uses native scroll-snap: the reel tracks the finger 1:1 and momentum
+  // snaps exactly one clip at a time (.reel-card has scroll-snap-stop:always).
+  // Wired once — renderExplore re-runs on every snapshot.
+  if (!feed || feed.dataset.swipeWired) return;
+  feed.dataset.swipeWired = '1';
+  let locked = false;
 
-  // Prevent native scroll — we drive navigation ourselves
-  feed.style.overflow = 'hidden';
-
-  function goTo(idx) {
-    idx = Math.max(0, Math.min(cardCount - 1, idx));
-    currentIdx = idx;
-    const card = feed.children[idx];
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  feed.addEventListener('touchstart', e => {
-    if (locked) return;
-    startY = e.touches[0].clientY;
-    startX = e.touches[0].clientX;
-  }, { passive: true });
-
-  feed.addEventListener('touchend', e => {
-    if (locked) return;
-    const dy = startY - e.changedTouches[0].clientY;
-    const dx = Math.abs(startX - e.changedTouches[0].clientX);
-    // Only act on primarily vertical swipes of at least 40px
-    if (Math.abs(dy) < 40 || dx > Math.abs(dy)) return;
-    locked = true;
-    goTo(dy > 0 ? currentIdx + 1 : currentIdx - 1);
-    setTimeout(() => { locked = false; }, 500);
-  }, { passive: true });
-
-  // Mouse wheel / trackpad — same one-reel-per-gesture snap as touch.
-  // Any deliberate scroll either advances to the next reel or snaps back
-  // to the current one; it never lands between two reels.
+  // Mouse wheel / trackpad — one reel per gesture. Any deliberate scroll either
+  // advances to the next reel or snaps back to the current one; it never lands
+  // between two reels.
   let wheelAccum = 0, wheelResetTimer = null;
   feed.addEventListener('wheel', e => {
     e.preventDefault();
@@ -12028,20 +12005,19 @@ function setupReelSwipe(feed, cardCount) {
     if (Math.abs(wheelAccum) < THRESHOLD) return;
     locked = true;
     wheelAccum = 0;
-    goTo(currentIdx + (e.deltaY > 0 ? 1 : -1));
+    const h = feed.clientHeight || window.innerHeight;
+    const idx = Math.max(0, Math.min(feed.children.length - 1, Math.round(feed.scrollTop / h) + (e.deltaY > 0 ? 1 : -1)));
+    feed.children[idx]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setTimeout(() => { locked = false; }, 500);
   }, { passive: false });
-
-  // Keep currentIdx in sync if something else scrolls (e.g. openProfileClip)
-  feed.addEventListener('scroll', () => {
-    const h = feed.clientHeight || window.innerHeight;
-    if (h) currentIdx = Math.round(feed.scrollTop / h);
-  }, { passive: true });
 }
 
+let _reelObserver = null;
 function setupReelObserver() {
-  // Use IntersectionObserver to auto-play / pause videos as they scroll into view
-  const observer = new IntersectionObserver((entries) => {
+  // Use IntersectionObserver to auto-play / pause videos as they scroll into view.
+  // renderExplore re-runs on every snapshot — drop the old observer first.
+  _reelObserver?.disconnect();
+  const observer = _reelObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       const vid = entry.target.querySelector('video.reel-video');
       if (!vid) return;
