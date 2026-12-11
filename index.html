@@ -2056,10 +2056,23 @@
       @keyframes cotwIn { from { opacity:0; transform:translateY(-8px) scale(.92); } to { opacity:1; transform:none; } }
     }
     /* For You | This Week toggle over the reels, and the This Week board */
+    /* The toggle, its band and the board are fixed to the screen like the
+       topbar/tabbar, so nothing moves them when the page or board scrolls.
+       Fixed needs no transformed ancestor, so Explore enters with a fade only
+       (viewIn's fill-mode would otherwise leave a transform on the view). */
     #view-explore { position:relative; }
+    #view-explore.active { animation-name:viewFade; }
+    @keyframes viewFade { from { opacity:0; } to { opacity:1; } }
+    .explore-seg-band {
+      position:fixed; top:0; left:0; right:0; z-index:6; max-width:480px; margin:0 auto;
+      height:calc(124px + env(safe-area-inset-top, 0px));
+      background:rgba(20,23,26,0.85); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+      border-bottom:1px solid var(--border); pointer-events:none;
+    }
+    .explore-seg-band[hidden] { display:none; }
     .explore-seg {
-      position:absolute; top:calc(72px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%);
-      z-index:6; display:flex; gap:2px; padding:3px; border-radius:99px;
+      position:fixed; top:calc(72px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%);
+      z-index:7; display:flex; gap:2px; padding:3px; border-radius:99px; width:max-content; white-space:nowrap;
       background:rgba(0,0,0,.42); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
       border:1px solid rgba(255,255,255,.12);
     }
@@ -2085,9 +2098,9 @@
     .explore-seg.seg-slide button { position:relative; z-index:1; }
     .explore-seg.seg-slide button.active { background:transparent; }
     .cotw-board {
-      position:absolute; inset:0; z-index:5; overflow-y:auto; -webkit-overflow-scrolling:touch;
+      position:fixed; inset:0; z-index:5; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
       background:var(--bg-base, #0b0d10);
-      padding:calc(124px + env(safe-area-inset-top, 0px)) 16px calc(120px + env(safe-area-inset-bottom, 0px));
+      padding:calc(140px + env(safe-area-inset-top, 0px)) 16px calc(120px + env(safe-area-inset-bottom, 0px));
     }
     .cotw-board[hidden] { display:none; }
     .cotw-inner { max-width:480px; margin:0 auto; }
@@ -4058,6 +4071,7 @@
 
     <!-- ─── EXPLORE ─── -->
     <div id="view-explore" class="view">
+      <div class="explore-seg-band" hidden></div>
       <div class="explore-seg" data-on="feed" role="tablist" aria-label="Explore">
         <button type="button" role="tab" data-tab="feed" class="active" aria-selected="true" onclick="setExploreTab('feed')">For You</button>
         <button type="button" role="tab" data-tab="week" aria-selected="false" onclick="setExploreTab('week')"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> This Week</button>
@@ -13218,6 +13232,7 @@ function setExploreTab(tab) {
   if (tab === 'week') {
     feed?.querySelectorAll('video').forEach(v => v.pause());
     board.hidden = false;
+    document.querySelector('.explore-seg-band').hidden = false;
     board.scrollTop = 0;
     renderCotwBoard(true);
     _cotwClock = setInterval(() => {
@@ -13228,6 +13243,7 @@ function setExploreTab(tab) {
     track('cotw_board_opened');
   } else {
     board.hidden = true;
+    document.querySelector('.explore-seg-band').hidden = true;
     // Resume whichever reel is on screen
     const h = feed?.clientHeight || window.innerHeight;
     const card = feed?.children[Math.round((feed?.scrollTop || 0) / h)];
