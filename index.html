@@ -2072,6 +2072,16 @@
     .explore-seg button .icon { width:13px; height:13px; }
     .explore-seg button.active { background:rgba(255,255,255,.95); color:#0b0d10; }
     .explore-seg button[data-tab="week"].active { background:linear-gradient(135deg,#ffd76a,#ffb020); color:#1a1205; }
+    /* With the motion layer the chip slides between the two (_motionSegPill),
+       cross-fading white -> gold via the gold layer's opacity. */
+    .explore-seg .seg-pill { top:3px; bottom:3px; border-radius:99px; background:rgba(255,255,255,.95); box-shadow:none; overflow:hidden; }
+    .explore-seg .seg-pill::after {
+      content:''; position:absolute; inset:0; border-radius:inherit; opacity:0;
+      background:linear-gradient(135deg,#ffd76a,#ffb020); transition:opacity .25s ease;
+    }
+    .explore-seg[data-on="week"] .seg-pill::after { opacity:1; }
+    .explore-seg.seg-slide button { position:relative; z-index:1; }
+    .explore-seg.seg-slide button.active { background:transparent; }
     .cotw-board {
       position:absolute; inset:0; z-index:5; overflow-y:auto; -webkit-overflow-scrolling:touch;
       background:var(--bg-base, #0b0d10);
@@ -4046,7 +4056,7 @@
 
     <!-- ─── EXPLORE ─── -->
     <div id="view-explore" class="view">
-      <div class="explore-seg" role="tablist" aria-label="Explore">
+      <div class="explore-seg" data-on="feed" role="tablist" aria-label="Explore">
         <button type="button" role="tab" data-tab="feed" class="active" aria-selected="true" onclick="setExploreTab('feed')">For You</button>
         <button type="button" role="tab" data-tab="week" aria-selected="false" onclick="setExploreTab('week')"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> This Week</button>
       </div>
@@ -9175,7 +9185,7 @@ function _initSegPill(seg) {
   new ResizeObserver(() => _motionSegPill(seg, true)).observe(seg);
 }
 function _initSegPills() {
-  document.querySelectorAll('.seg, .builder-mode-tabs').forEach(_initSegPill);
+  document.querySelectorAll('.seg, .builder-mode-tabs, .explore-seg').forEach(_initSegPill);
 }
 
 window.addEventListener('resize', () => { _motionTabPill(true); _motionFriendPill(true); });
@@ -13194,6 +13204,7 @@ let _cotwClock = null;
 function setExploreTab(tab) {
   if (tab === _exploreTab) return;
   _exploreTab = tab;
+  document.querySelector('.explore-seg')?.setAttribute('data-on', tab);
   document.querySelectorAll('.explore-seg button').forEach(b => {
     const on = b.dataset.tab === tab;
     b.classList.toggle('active', on);
