@@ -137,6 +137,40 @@
     .tabbar .nav-btn { z-index:1; }
     body.light .tab-pill { background:rgba(10,14,20,0.06); }
 
+    /* Tab-bar scrub lens (_initTabScrub): a liquid-glass capsule that follows the
+       finger along the bar. Three layers: .tab-lens slides (x), -body pops in/out,
+       -glass stretches with drag speed. Icons near it swell via --mag. */
+    .tabbar { touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+    .tab-lens { position:absolute; left:0; top:0; z-index:2; pointer-events:none; }
+    .tab-lens-body { display:block; width:100%; height:100%; opacity:0; }
+    .tab-lens-glass {
+      position:relative; display:block; width:100%; height:100%; border-radius:999px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.15), rgba(255,255,255,0.03) 55%, rgba(255,255,255,0.08));
+      backdrop-filter:saturate(1.8) brightness(1.15); -webkit-backdrop-filter:saturate(1.8) brightness(1.15);
+      box-shadow:
+        inset 0 1px 0.5px rgba(255,255,255,0.55),
+        inset 0 -1px 1px rgba(255,255,255,0.16),
+        inset 0 0 0 0.5px rgba(255,255,255,0.22),
+        inset 0 0 16px rgba(255,255,255,0.07),
+        0 10px 28px rgba(0,0,0,0.38), 0 1px 3px rgba(0,0,0,0.25);
+      will-change:transform;
+    }
+    .tab-lens-glass::before {
+      content:''; position:absolute; top:2px; left:14%; right:14%; height:42%;
+      border-radius:999px; background:linear-gradient(180deg, rgba(255,255,255,0.32), rgba(255,255,255,0));
+    }
+    body.light .tab-lens-glass {
+      background:linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0.2) 55%, rgba(255,255,255,0.35));
+      box-shadow:
+        inset 0 1px 0.5px rgba(255,255,255,0.9),
+        inset 0 -1px 1px rgba(10,14,20,0.06),
+        inset 0 0 0 0.5px rgba(10,14,20,0.1),
+        0 10px 28px rgba(10,14,20,0.16), 0 1px 3px rgba(10,14,20,0.12);
+    }
+    .tabbar .nav-btn .nav-icon { transition:transform .45s cubic-bezier(.34,1.56,.64,1); }
+    .tabbar.scrubbing .nav-btn .nav-icon { transform:scale(calc(1 + var(--mag, 0) * 0.32)); transition:none; }
+    .tabbar .nav-btn.scrub-hover { color:var(--ice); }
+
     /* ── LIGHT MODE (daytime session — same accents, sunlit concrete ground) ── */
     body.light {
       --bg-base:     #f5f6f7;
@@ -8778,6 +8812,123 @@ function _motionTabPill(instant) {
   }
 }
 
+// Tab-bar scrub, iOS 26 style: press a tab and slide along the bar (or hold it)
+// and a glass lens lifts off and follows the finger, swelling the icon under it
+// with a haptic tick per tab. Letting go opens the tab you land on. A plain tap
+// never starts a scrub, so it still runs the button's own onclick.
+function _initTabScrub() {
+  const bar = document.querySelector('.tabbar');
+  if (!bar || bar._scrub) return;
+  const s = bar._scrub = { id:null, active:false, raf:0, hold:0, x:0, tx:0, vx:0, w:0, hover:null, sx:0, sy:0, eatClick:false };
+  const btns = () => [...bar.querySelectorAll(':scope > .nav-btn')];
+  let lens, body, glass;
+  const ensureLens = () => {
+    if (lens) return;
+    lens = document.createElement('span'); lens.className = 'tab-lens';
+    lens.innerHTML = '<span class="tab-lens-body"><span class="tab-lens-glass"></span></span>';
+    body = lens.firstChild; glass = body.firstChild;
+    bar.appendChild(lens);
+  };
+  const toBar = clientX => clientX - bar.getBoundingClientRect().left;
+  const clampX = x => {
+    const b = btns(), first = b[0], last = b[b.length - 1];
+    return Math.max(first.offsetLeft - 6, Math.min(x, last.offsetLeft + last.offsetWidth + 6 - s.w));
+  };
+  const btnAt = cx => btns().reduce((best, b) =>
+    Math.abs(b.offsetLeft + b.offsetWidth / 2 - cx) < Math.abs(best.offsetLeft + best.offsetWidth / 2 - cx) ? b : best);
+
+  const tick = () => {
+    const prev = s.x;
+    s.x += (s.tx - s.x) * 0.35;  // trails the finger a touch, so it reads as liquid
+    s.vx = s.vx * 0.7 + (s.x - prev) * 0.3;
+    const st = Math.min(Math.abs(s.vx) * 0.014, 0.18);
+    lens.style.transform = `translate3d(${s.x}px,0,0)`;
+    glass.style.transform = `scale(${1 + st}, ${1 - st * 0.6})`;
+    const cx = s.x + s.w / 2;
+    btns().forEach(b => b.style.setProperty('--mag',
+      Math.max(0, 1 - Math.abs(b.offsetLeft + b.offsetWidth / 2 - cx) / b.offsetWidth).toFixed(3)));
+    const hb = btnAt(cx);
+    if (hb !== s.hover) {
+      s.hover?.classList.remove('scrub-hover');
+      hb.classList.add('scrub-hover');
+      s.hover = hb;
+      _hapticTick();
+    }
+    s.raf = requestAnimationFrame(tick);
+  };
+
+  const begin = clientX => {
+    clearTimeout(s.hold);
+    if (s.active || s.id == null) return;
+    s.active = true;
+    ensureLens();
+    try { bar.setPointerCapture(s.id); } catch (_) {}
+    const ref = btns()[0];
+    s.w = ref.offsetWidth + 10;
+    lens.style.width = s.w + 'px';
+    lens.style.top = (ref.offsetTop - 6) + 'px';
+    lens.style.height = (ref.offsetHeight + 12) + 'px';
+    s.x = s.tx = clampX(toBar(clientX) - s.w / 2);
+    s.vx = 0; s.hover = null;
+    bar.classList.add('scrubbing');
+    const pill = bar.querySelector('.tab-pill');
+    // Through Motion so its tracked opacity is 0 too, or the fade back in no-ops.
+    if (pill && MO) MO.animate(pill, { opacity:0 }, { duration:0 });
+    if (MO) MO.animate(body, { opacity:[0, 1], transform:['scale(0.7)', 'scale(1)'] }, SPRING_POP);
+    else body.style.opacity = '1';
+    cancelAnimationFrame(s.raf);
+    tick();
+  };
+
+  const finish = commit => {
+    cancelAnimationFrame(s.raf);
+    s.active = false;
+    const target = s.hover;
+    s.hover = null;
+    target?.classList.remove('scrub-hover');
+    bar.classList.remove('scrubbing');
+    btns().forEach(b => b.style.removeProperty('--mag'));
+    glass.style.transform = '';
+    // The click that follows this pointerup belongs to the scrub, not a tap.
+    s.eatClick = true;
+    setTimeout(() => { s.eatClick = false; }, 400);
+    if (MO && target) {
+      const lx = target.offsetLeft + (target.offsetWidth - s.w) / 2;
+      MO.animate(lens, { transform:[`translate3d(${s.x}px,0,0)`, `translate3d(${lx}px,0,0)`] }, SPRING_SNAP);
+      MO.animate(body, { opacity:[1, 0], transform:['scale(1)', 'scale(0.85)'] }, { duration:0.22, delay:0.08, ease:'easeOut' });
+    } else body.style.opacity = '0';
+    if (commit && target) {
+      if (target.id === 'nav-more') openMoreSheet();
+      else if (target.dataset.view) nav(target.dataset.view);
+    }
+    // nav() re-shows the pill under the new tab; anything else (More, a
+    // cancel, a blocked nav) puts it back under the current one.
+    if (bar.querySelector('.tab-pill')?.style.opacity === '0') _motionTabPill(true);
+  };
+
+  bar.addEventListener('pointerdown', e => {
+    if (e.button > 0 || s.id != null) return;
+    Object.assign(s, { id:e.pointerId, sx:e.clientX, sy:e.clientY });
+    s.hold = setTimeout(() => begin(s.sx), 280);
+  });
+  bar.addEventListener('pointermove', e => {
+    if (e.pointerId !== s.id) return;
+    if (s.active) { s.tx = clampX(toBar(e.clientX) - s.w / 2); return; }
+    const dx = e.clientX - s.sx, dy = e.clientY - s.sy;
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { begin(e.clientX); s.tx = clampX(toBar(e.clientX) - s.w / 2); }
+    else if (Math.hypot(dx, dy) > 14) { clearTimeout(s.hold); s.id = null; }
+  });
+  ['pointerup', 'pointercancel'].forEach(t => bar.addEventListener(t, e => {
+    if (e.pointerId !== s.id) return;
+    clearTimeout(s.hold);
+    if (s.active) finish(t === 'pointerup');
+    s.id = null;
+  }));
+  bar.addEventListener('click', e => {
+    if (s.eatClick) { e.stopPropagation(); e.preventDefault(); s.eatClick = false; }
+  }, { capture:true });
+}
+
 function _motionNav(view) {
   if (!MO) return;
   _motionTabPill();
@@ -9231,7 +9382,7 @@ function _initSegPills() {
 }
 
 window.addEventListener('resize', () => { _motionTabPill(true); _motionFriendPill(true); });
-window.addEventListener('load', () => { _motionTabPill(true); _initSegPills(); });
+window.addEventListener('load', () => { _motionTabPill(true); _initSegPills(); _initTabScrub(); });
 
 // ═══════════════════════════════════════════════════════
 //  PLAYER SELECTS
