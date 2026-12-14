@@ -21,6 +21,16 @@
        screen is otherwise the very first thing in <body>). -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@600;700;800&display=swap"></noscript>
+  <script>
+    // Start the Play-tab hero photo downloading while the boot screen plays
+    // (a CSS background only fetches once its element is shown), and flag it
+    // ready so .phb-photo fades in rather than popping in after the app appears.
+    (function () {
+      var img = new Image();
+      img.onload = function () { document.documentElement.classList.add('hero-img-ready'); };
+      img.src = 'https://images.unsplash.com/photo-1551524559-8af4e6624178?w=1400&auto=format&fit=crop&q=75';
+    })();
+  </script>
   <style>
     *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
     html {
@@ -635,7 +645,11 @@
       position:absolute; inset:0;
       background-size:cover; background-position:60% 30%;
       background-image:url('https://images.unsplash.com/photo-1551524559-8af4e6624178?w=1400&auto=format&fit=crop&q=75');
+      opacity:0; transition:opacity .6s ease;
     }
+    /* Set by the head script once the photo has downloaded (fetched during the
+       boot screen), so it fades in instead of popping in mid-entrance. */
+    html.hero-img-ready .phb-photo { opacity:1; }
     .play-hero-bg::after {
       content:''; position:absolute; inset:0;
       /* Bottom-weighted scrim: photo reads at the top, text sits on solid dark. */
@@ -705,6 +719,10 @@
       background:transparent; border:none; backdrop-filter:none; box-shadow:none;
       gap:16px;
     }
+    /* Guest mode (body.is-guest, set by _demoWatch) wins over the inline display
+       that nav()/_resetLiveUI() put on the invite form, so guests never see the
+       real form flicker in under the demo board between watcher ticks. */
+    body.is-guest #live-invite-form { display:none !important; }
     .phb-eyebrow {
       font-size:9.5px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;
       color:var(--text-muted); display:flex; align-items:center; gap:6px;
@@ -6648,6 +6666,7 @@ function launchPreview() {
   _firstSnapshotReceived = false; // views should show a loading state, not "no players", until sync catches up
   try { localStorage.removeItem(userStoreKey()); } catch(_) {}
   startFirestoreSync(); // populates leaderboard from Firestore
+  _demoWatch(); // demo board in place before the app fades in (see launchApp)
   nav(_pendingReelId ? 'explore' : 'live-game');
   _appEnter();
   // Arrived via a friend's invite link (?ref=<playerId>) — steer straight into
@@ -7540,6 +7559,9 @@ function launchApp() {
   _tourneyWinSeedDone   = false; // re-seed on first snapshot so old wins don't re-trigger
   _healPlayerDone = false;      // allow heal to run once on this new session
   startFirestoreSync(); // Firestore snapshot will populate S and re-render
+  // Swap the guest demo board for the real challenge form now, not on the
+  // watcher's next 800ms tick, so the app never fades in showing "Sign In".
+  _demoWatch();
   nav(_pendingReelId ? 'explore' : 'live-game');
   // Animate the app in
   _appEnter();
@@ -7921,6 +7943,7 @@ function _demoWatch() {
   const playView    = document.getElementById('view-live-game');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const guest = !currentUser;
+  document.body.classList.toggle('is-guest', guest);
 
   // guest-challenge-board is exclusively ours (nothing else touches it), safe
   // to set every tick. live-invite-form's display is also actively managed
