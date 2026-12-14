@@ -4760,20 +4760,21 @@ try {
 function _fnErrCode(e) { return String(e?.code || '').replace(/^functions\//, ''); }
 
 // quietCodes: error codes that are an expected user-facing outcome (e.g. a
-// daily limit), not a bug, so they aren't sent to Sentry.
-function _callFn(name, data, { quietCodes = [] } = {}) {
+// daily limit), not a bug, so they aren't sent to Sentry. silent: never sent
+// (optional extras like push tokens, which fail until APNs is set up).
+function _callFn(name, data, { quietCodes = [], silent = false } = {}) {
   if (!_fns || !_fbAuth?.currentUser) return Promise.resolve(null);
   return _fns.httpsCallable(name)(data)
     .then(res => res.data)
     .catch(e => {
       console.warn(`[dual-write] ${name} failed (${_fnErrCode(e)}):`, e.message);
-      if (!quietCodes.includes(_fnErrCode(e))) _reportError(e, 'dual-write', { fn: name });
+      if (!silent && !quietCodes.includes(_fnErrCode(e))) _reportError(e, 'dual-write', { fn: name });
       throw e;
     });
 }
 
 // Fire-and-forget variant for the call sites that don't need the result.
-function _callFnQuiet(name, data) { _callFn(name, data).catch(() => {}); }
+function _callFnQuiet(name, data, opts) { _callFn(name, data, opts).catch(() => {}); }
 
 function _mirrorWrite(label, promiseFn, { quietCodes = [] } = {}) {
   if (!db || !_fbAuth?.currentUser) return;
@@ -6499,6 +6500,7 @@ function deleteAccount() {
       // Auth user, server-side), then sign out.
       const deletedId = currentUser.id;
       const cleanup = Promise.all([
+        _pushUnregister(), // this phone's push token goes with the account
         _purgeGlobalFor(deletedId, { removeAll: true }),
         db ? db.collection('users').doc(deletedId).delete().catch(()=>{}) : null
       ]);
@@ -12484,9 +12486,11 @@ async function _pushInit() {
   if (!_isNativeApp() || !PN || !currentUser || _pushInited) return;
   _pushInited = true;
   try {
+    // Optional extras: a missing APNs key or function must never surface
+    // to the rider, so these never toast, throw or reach Sentry.
     PN.addListener('registration', t => {
       _pushToken = t.value;
-      _callFnQuiet('registerPushToken', { token: t.value });
+      _callFnQuiet('registerPushToken', { token: t.value }, { silent: true });
     });
     PN.addListener('registrationError', e => console.warn('push registration failed', e?.error || e));
     // Tapping a notification opens the screen it's about.
@@ -12509,12 +12513,16 @@ async function _pushInit() {
 }
 
 // Called before sign-out so this phone stops getting the old account's pushes.
+// Also resets the listeners so the next account's _pushInit starts clean
+// (it used to stay latched when no token had arrived, e.g. push declined).
 function _pushUnregister() {
+  _pushInited = false;
+  try { Promise.resolve(window.Capacitor?.Plugins?.PushNotifications?.removeAllListeners?.()).catch(() => {}); } catch (_) {}
   if (!_pushToken) return Promise.resolve();
   const token = _pushToken;
-  _pushToken = null; _pushInited = false;
+  _pushToken = null;
   return Promise.race([
-    _callFn('registerPushToken', { token, remove: true }).catch(() => {}),
+    _callFn('registerPushToken', { token, remove: true }, { silent: true }).catch(() => {}),
     new Promise(r => setTimeout(r, 3000))
   ]);
 }
@@ -12522,9 +12530,11 @@ function _pushUnregister() {
 // Live Activity: the native side hands us each duel's ActivityKit push token
 // so pushLiveActivity can update the Dynamic Island while the phone is locked.
 if (_isNativeApp()) {
-  window.Capacitor?.Plugins?.WidgetBridge?.addListener?.('liveActivityToken', d => {
-    if (d?.gameId && d?.token) _callFnQuiet('registerLiveActivityToken', { gameId: d.gameId, token: d.token });
-  });
+  try {
+    Promise.resolve(window.Capacitor?.Plugins?.WidgetBridge?.addListener?.('liveActivityToken', d => {
+      if (d?.gameId && d?.token) _callFnQuiet('registerLiveActivityToken', { gameId: d.gameId, token: d.token }, { silent: true });
+    })).catch(() => {});
+  } catch (_) {}
 }
 
 const CARD_W = 1080, CARD_H = 1920;

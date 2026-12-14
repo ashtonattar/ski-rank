@@ -78,6 +78,10 @@ enum DuelActivityController {
                         onToken(p.gameId, data.map { String(format: "%02x", $0) }.joined())
                     }
                 }
+            } else {
+                // No push token available (APNs not set up / entitlement missing):
+                // still show the activity; it just updates only while the app runs.
+                _ = try? Activity.request(attributes: attrs, content: content, pushType: nil)
             }
         }
     }
