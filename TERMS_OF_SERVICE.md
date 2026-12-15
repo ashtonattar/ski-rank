@@ -26,7 +26,7 @@ Slope Battles is a social app for logging, scoring, and rating freestyle skiing/
 
 **Your responsibility.** You're solely responsible for your User Content and confirm you have the rights to post it. Don't upload content that infringes someone else's copyright, is defamatory, harassing, obscene, or otherwise unlawful.
 
-**Copyright complaints.** If you believe content on the App infringes your copyright, email **ashtonattar@gmail.com** with (a) identification of the copyrighted work, (b) identification of the infringing content and its location in the App, (c) your contact information, and (d) a statement of good-faith belief that the use is unauthorized. We will review and remove infringing content where appropriate.
+**Copyright complaints.** If you believe content on the App infringes your copyright, email **support@slopebattles.com** with (a) identification of the copyrighted work, (b) identification of the infringing content and its location in the App, (c) your contact information, and (d) a statement of good-faith belief that the use is unauthorized. We will review and remove infringing content where appropriate.
 
 ## 5. Prohibited Conduct
 
@@ -88,4 +88,4 @@ We may update these Terms from time to time. If we make material changes, we'll 
 
 ## 14. Contact
 
-Questions about these Terms can be sent to: **ashtonattar@gmail.com**
+Questions about these Terms can be sent to: **support@slopebattles.com**

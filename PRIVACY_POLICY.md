@@ -75,7 +75,7 @@ If you are a California resident, the California Consumer Privacy Act, as amende
 - **Right to Non-Discrimination** — We will not deny you service, charge you a different price, or provide a different level of quality because you exercised any of these rights.
 - **Right to Appeal** — If we deny your request, you may appeal by replying to our denial email; we will respond to your appeal within 60 days.
 
-**How to submit a request.** Email **ashtonattar@gmail.com** with the subject line "CCPA Request" and specify whether you're requesting to know, delete, or correct. We will verify your identity using the email address associated with your account (and may ask follow-up questions) before acting on the request. You may also designate an authorized agent to submit a request on your behalf; we may require written proof of that authorization and separately verify your identity.
+**How to submit a request.** Email **support@slopebattles.com** with the subject line "CCPA Request" and specify whether you're requesting to know, delete, or correct. We will verify your identity using the email address associated with your account (and may ask follow-up questions) before acting on the request. You may also designate an authorized agent to submit a request on your behalf; we may require written proof of that authorization and separately verify your identity.
 
 **Response time.** We will confirm receipt within 10 business days and substantively respond within 45 calendar days, extendable once by another 45 days when reasonably necessary (we'll notify you if that happens).
 
@@ -101,4 +101,4 @@ We may update this Privacy Policy from time to time. If we make material changes
 
 ## 10. Contact
 
-Questions about this policy or your data can be sent to: **ashtonattar@gmail.com**
+Questions about this policy or your data can be sent to: **support@slopebattles.com**
