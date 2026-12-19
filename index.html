@@ -3117,6 +3117,79 @@
         animation-iteration-count: infinite !important;
       }
     }
+
+    /* ── DESKTOP SHELL (web, ≥1024px) ──
+       The topbar + bottom tab bar give way to a left sidebar that lists every
+       view (no More sheet), and content widens to ~1000px. Phones, tablets in
+       portrait and the native iOS build (html.is-native) never see any of it. */
+    .desk-side { display:none; }
+    @media (min-width:1024px) {
+      html:not(.is-native) { --desk-side:248px; }
+      html:not(.is-native) .topbar,
+      html:not(.is-native) .tabbar { display:none; }
+      html:not(.is-native) .desk-side {
+        display:flex; flex-direction:column; gap:18px;
+        position:fixed; top:0; bottom:0; left:0; z-index:110; width:var(--desk-side);
+        padding:22px 14px 18px; overflow-y:auto;
+        background:var(--bg-surface); border-right:1px solid var(--border);
+      }
+      .desk-brand { display:flex; align-items:center; gap:8px; padding:0 6px; cursor:pointer; }
+      .desk-brand .logo-title { font-size:14.5px; letter-spacing:1.6px; white-space:nowrap; }
+      .desk-duel {
+        display:flex; align-items:center; justify-content:center; gap:8px;
+        padding:11px 14px; border:0; border-radius:999px; cursor:pointer;
+        background:var(--pop); color:var(--pop-ink); font:inherit; font-size:14px; font-weight:800;
+        transition:background-color .18s, transform .18s;
+      }
+      .desk-duel:hover { background:var(--pop-hover); }
+      .desk-duel:active { transform:scale(0.97); }
+      .desk-duel .icon { width:16px; height:16px; }
+      .desk-nav { display:flex; flex-direction:column; gap:2px; }
+      .desk-nav .nav-btn { padding:10px 12px; font-size:14px; font-weight:600; color:var(--text-secondary); border-radius:var(--radius); }
+      .desk-nav .nav-btn .nav-icon { font-size:18px; }
+      .desk-nav .nav-btn:hover { color:var(--text-primary); }
+      .desk-nav .nav-btn.active { color:var(--ice); }
+      .desk-foot { margin-top:auto; display:flex; flex-direction:column; gap:8px; }
+      .desk-account.nav-btn {
+        gap:10px; padding:8px; border:1px solid var(--border); border-radius:var(--radius);
+        color:var(--text-primary); background:var(--bg-elevated);
+      }
+      .desk-account.nav-btn::before { display:none; }
+      .desk-account.nav-btn.active { border-color:rgba(255,62,127,0.35); background:rgba(255,62,127,0.10); }
+      .desk-avatar {
+        width:34px; height:34px; border-radius:50%; flex:none; overflow:hidden;
+        display:grid; place-items:center; font-size:12px; font-weight:800; color:#fff;
+      }
+      .desk-avatar img { width:100%; height:100%; object-fit:cover; }
+      .desk-account-text { display:flex; flex-direction:column; min-width:0; line-height:1.25; }
+      .desk-account-text b { font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .desk-account-text small { font-size:12px; color:var(--text-muted); }
+      .desk-signin {
+        display:flex; justify-content:center; padding:11px 14px; border-radius:999px; cursor:pointer;
+        border:1px solid var(--border-light); background:var(--bg-elevated); color:var(--text-primary);
+        font:inherit; font-size:13.5px; font-weight:700;
+      }
+      .desk-signin:hover { border-color:var(--pop); }
+
+      html:not(.is-native) .main {
+        flex:none; width:calc(100% - var(--desk-side)); max-width:none; margin:0 0 0 var(--desk-side);
+        padding:40px max(40px, calc((100vw - var(--desk-side) - 1000px) / 2)) 72px;
+      }
+      /* Play: a hero this wide reads as a banner, so keep it to a column. */
+      html:not(.is-native) #view-live-game { max-width:760px; margin:0 auto; }
+      html:not(.is-native) #live-setup { max-width:none !important; }
+
+      /* Explore: the reel becomes a centered 9:16 player (TikTok web style). */
+      html:not(.is-native) #view-explore { margin:-40px auto -72px; width:min(100%, calc(100dvh * 9 / 16)); }
+      html:not(.is-native) .explore-seg-band { display:none; }
+      html:not(.is-native) .explore-seg { top:18px; left:calc(50% + var(--desk-side) / 2); }
+      html:not(.is-native) .cotw-ribbon { top:68px; }
+      html:not(.is-native) .post-clip-fab {
+        top:16px; right:max(16px, calc((100vw - var(--desk-side) - 100dvh * 9 / 16) / 2 + 14px));
+      }
+      html:not(.is-native) .cotw-board { left:var(--desk-side); padding-top:76px; }
+      html:not(.is-native) .more-sheet { left:calc(50% + var(--desk-side) / 2); }
+    }
   </style>
 </head>
 <body>
@@ -3549,6 +3622,33 @@
 </div>
 
 <div id="app" class="app" style="display:none;">
+
+  <!-- ═══ Desktop sidebar (≥1024px web only; see DESKTOP SHELL css) ═══ -->
+  <aside class="desk-side" aria-label="Main navigation">
+    <div class="desk-brand" onclick="nav('live-game')">
+      <img src="assets/logo.svg" width="26" height="26" alt="" style="flex-shrink:0;">
+      <span class="logo-title">SLOPE BATTLES</span>
+      <span class="beta-pill">BETA</span>
+    </div>
+    <button class="desk-duel" onclick="nav('live-game')"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Start a duel</button>
+    <nav class="desk-nav">
+      <button class="nav-btn" data-view="live-game" onclick="nav('live-game')"><span class="nav-icon"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg></span><span style="flex:1;">Play</span></button>
+      <button class="nav-btn" data-view="leaderboard" onclick="nav('leaderboard')"><span class="nav-icon"><svg class="icon icon-bar-chart"><use href="#i-bar-chart"/></svg></span><span style="flex:1;">Rankings</span></button>
+      <button class="nav-btn" data-view="explore" onclick="nav('explore')"><span class="nav-icon"><svg class="icon icon-globe"><use href="#i-globe"/></svg></span><span style="flex:1;">Explore</span></button>
+      <button class="nav-btn" data-view="friends" onclick="nav('friends')"><span class="nav-icon"><svg class="icon icon-users"><use href="#i-users"/></svg></span><span style="flex:1;">Friends</span><span class="nav-badge" data-mirror="friends-badge" style="display:none;"></span></button>
+      <button class="nav-btn" data-view="confirmations" onclick="nav('confirmations')"><span class="nav-icon"><svg class="icon icon-bell"><use href="#i-bell"/></svg></span><span style="flex:1;">Requests</span><span class="nav-badge" data-mirror="inbox-badge" style="display:none;"></span></button>
+      <button class="nav-btn" data-view="players" onclick="nav('players')"><span class="nav-icon"><svg class="icon icon-poles-crossed"><use href="#i-poles-crossed"/></svg></span><span style="flex:1;">Riders</span></button>
+      <button class="nav-btn" data-view="log-game" onclick="nav('log-game')"><span class="nav-icon"><svg class="icon icon-edit"><use href="#i-edit"/></svg></span><span style="flex:1;">Log a Game</span></button>
+      <button class="nav-btn" data-view="tournaments" onclick="nav('tournaments')"><span class="nav-icon"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg></span><span style="flex:1;">Tourneys</span><span class="nav-badge" data-mirror="tournaments-badge" style="display:none;"></span></button>
+    </nav>
+    <div class="desk-foot">
+      <button class="nav-btn desk-account" id="desk-account" data-view="profile" onclick="nav('profile')" style="display:none;">
+        <span class="desk-avatar" id="desk-avatar"></span>
+        <span class="desk-account-text"><b id="desk-name"></b><small>View profile</small></span>
+      </button>
+      <button class="desk-signin" id="desk-signin" onclick="showAuthScreen()">Sign In / Create Account</button>
+    </div>
+  </aside>
 
   <!-- ═══ Top brand bar ═══ -->
   <header class="topbar">
@@ -8765,13 +8865,15 @@ function nav(view, _force) {
   if (acctBtn) acctBtn.style.display = currentUser ? 'flex' : 'none';
   const signinBtn = document.getElementById('topbar-signin');
   if (signinBtn) signinBtn.style.display = currentUser ? 'none' : 'flex';
+  _deskAccount();
   // Pause any playing reel videos when leaving explore, and hide the post FAB
   document.querySelectorAll('video.reel-video').forEach(v => v.pause());
   if (view !== 'explore') { const fab = document.getElementById('post-clip-fab'); if (fab) fab.style.display = 'none'; }
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   document.getElementById(`view-${view}`).classList.add('active');
-  document.querySelector(`[data-view="${view}"]`)?.classList.add('active');
+  // All matches: the tab bar/More sheet and the desktop sidebar each have one.
+  document.querySelectorAll(`[data-view="${view}"]`).forEach(b => b.classList.add('active'));
   // Views that live inside the More sheet, not the visible tab bar — highlight
   // the More tab itself so the user isn't left with no active tab shown.
   const MORE_SHEET_VIEWS = ['confirmations', 'players', 'log-game', 'tournaments', 'profile'];
@@ -17233,7 +17335,41 @@ function updateSidebarAvatar() {
   }
   const nameEl = document.getElementById('sb-name');
   if (nameEl) nameEl.textContent = (currentUser.name || '').split(' ')[0];
+  _deskAccount();
 }
+
+// Desktop sidebar's account chip (or Sign In for guests).
+function _deskAccount() {
+  const acct = document.getElementById('desk-account');
+  const signin = document.getElementById('desk-signin');
+  if (!acct || !signin) return;
+  acct.style.display = currentUser ? 'flex' : 'none';
+  signin.style.display = currentUser ? 'none' : 'flex';
+  if (!currentUser) return;
+  const p = S.players?.find(x => x.id === currentUser.id);
+  const av = document.getElementById('desk-avatar');
+  av.textContent = '';
+  if (p?.avatarUrl) {
+    const img = document.createElement('img');
+    img.src = p.avatarUrl; img.alt = '';
+    av.appendChild(img);
+    av.style.background = 'none';
+  } else {
+    av.textContent = initials(currentUser.name);
+    av.style.background = avatarGrad(currentUser.id);
+  }
+  document.getElementById('desk-name').textContent = currentUser.name || '';
+}
+
+// Desktop sidebar badges copy the tab bar / More sheet badges, so the code
+// that sets those counts doesn't need to know the sidebar exists.
+document.querySelectorAll('.desk-side [data-mirror]').forEach(el => {
+  const src = document.getElementById(el.dataset.mirror);
+  if (!src) return;
+  const sync = () => { el.textContent = src.textContent; el.style.display = src.style.display; };
+  sync();
+  new MutationObserver(sync).observe(src, { attributes:true, childList:true, characterData:true, subtree:true });
+});
 
 function handleAvatarUpload(e) {
   const file = e.target.files[0];
