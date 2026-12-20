@@ -3142,6 +3142,14 @@
         transition:background-color .18s, transform .18s;
       }
       .desk-duel:hover { background:var(--pop-hover); }
+      .desk-home {
+        display:inline-flex; align-items:center; gap:6px; align-self:flex-start; margin:-6px 0 -4px;
+        padding:6px 10px 6px 6px; border:0; border-radius:999px; background:none; cursor:pointer;
+        color:var(--text-muted); font:inherit; font-size:13px; font-weight:600;
+        transition:color .15s, background-color .15s;
+      }
+      .desk-home:hover { color:var(--text-primary); background:var(--bg-elevated); }
+      .desk-home .icon { width:15px; height:15px; color:inherit; }
       .desk-duel:active { transform:scale(0.97); }
       .desk-duel .icon { width:16px; height:16px; color:inherit; }
       .desk-nav { display:flex; flex-direction:column; gap:2px; }
@@ -3828,12 +3836,13 @@
 
   <!-- ═══ Desktop sidebar (≥1024px web only; see DESKTOP SHELL css) ═══ -->
   <aside class="desk-side" aria-label="Main navigation">
+    <button class="desk-home" id="desk-home" onclick="openDeskLanding()" style="display:none;"><svg class="icon icon-back"><use href="#i-back"/></svg> Back to home</button>
     <div class="desk-brand" onclick="nav('live-game')">
       <img src="assets/logo.svg" width="26" height="26" alt="" style="flex-shrink:0;">
       <span class="logo-title">SLOPE BATTLES</span>
       <span class="beta-pill">BETA</span>
     </div>
-    <button class="desk-duel" onclick="nav('live-game')"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Start a duel</button>
+    <button class="desk-duel" onclick="deskStartDuel()"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Start a duel</button>
     <nav class="desk-nav">
       <button class="nav-btn" data-view="live-game" onclick="nav('live-game')"><span class="nav-icon"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg></span><span style="flex:1;">Play</span></button>
       <button class="nav-btn" data-view="leaderboard" onclick="nav('leaderboard')"><span class="nav-icon"><svg class="icon icon-bar-chart"><use href="#i-bar-chart"/></svg></span><span style="flex:1;">Rankings</span></button>
@@ -17565,6 +17574,7 @@ function _deskAccount() {
   if (!acct || !signin) return;
   acct.style.display = currentUser ? 'flex' : 'none';
   signin.style.display = currentUser ? 'none' : 'flex';
+  document.getElementById('desk-home').style.display = currentUser ? 'none' : 'inline-flex';
   if (!currentUser) return;
   const p = S.players?.find(x => x.id === currentUser.id);
   const av = document.getElementById('desk-avatar');
@@ -17592,6 +17602,10 @@ function _maybeDeskLanding() {
   if (!window.matchMedia('(min-width:1024px)').matches) return;
   if (location.hash || [...new URLSearchParams(location.search).keys()].some(k => !k.startsWith('utm_'))) return;
   try { if (sessionStorage.getItem('sb-landing-done')) return; } catch(_) {}
+  _showDeskLanding();
+}
+
+function _showDeskLanding() {
   document.documentElement.classList.add('landing-open');
   track('desktop_landing_view');
   _renderDeskBoard();
@@ -17619,6 +17633,27 @@ function _renderDeskBoard() {
       <span class="dl-row-rt">${fmt(p.rating)} ${tierBadgeHTML(t, t.label)}</span>
     </div>`;
   }).join('');
+}
+
+// Sidebar "Back to home" for signed-out visitors: reopens the landing,
+// and a reload shows it again too.
+function openDeskLanding() {
+  try { sessionStorage.removeItem('sb-landing-done'); } catch(_) {}
+  clearInterval(_dlTimer);
+  const el = document.getElementById('desk-landing');
+  el.scrollTop = 0;
+  el.style.opacity = ''; // Motion leaves opacity:0 from the close fade
+  _showDeskLanding();
+  if (MO) MO.animate(el, { opacity:[0, 1] }, { duration:0.22, ease:'easeOut' });
+  track('desktop_landing_back');
+}
+
+// Sidebar "Start a duel": signed-out visitors go to sign up / sign in first.
+function deskStartDuel() {
+  if (currentUser) return nav('live-game');
+  track('desktop_start_duel', { auth: true });
+  showAuthScreen('<svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Create an account or sign in to start a duel.');
+  switchAuthTab('signup');
 }
 
 // view: a nav() view, or 'signin' / 'signup' to open the auth screen.
