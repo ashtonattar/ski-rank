@@ -30,6 +30,7 @@
 		A01CEDF7C406F858E23E5B13 /* TierGlowWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EF996637D45CE49F9434529 /* TierGlowWidget.swift */; };
 		A8BD0773C9F391BBDAA8CFF1 /* SnapshotProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 066CA491AE89A2FFA41EA869 /* SnapshotProvider.swift */; };
 		E5148CE7C32E7C6338A2D61A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D3EFE8706BA8F7C02BF55A /* Theme.swift */; };
+		7A1C5E2B9D4F3A6E8B0C1D22 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E2B9D4F3A6E8B0C1D21 /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -84,6 +85,7 @@
 		9E2D485AE6E33175C0BF5F02 /* WidgetShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
 		B9C09AC6F57FD28A79738AF9 /* DuelLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelLiveActivity.swift; sourceTree = "<group>"; };
 		C4803AED09E5405F30098FD4 /* RatingWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RatingWidget.swift; sourceTree = "<group>"; };
+		7A1C5E2B9D4F3A6E8B0C1D21 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -155,6 +157,7 @@
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				7A1C5E2B9D4F3A6E8B0C1D21 /* GoogleService-Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 				6F29C0F2EC808E09E4114558 /* WidgetBridgePlugin.swift */,
@@ -280,6 +283,7 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				7A1C5E2B9D4F3A6E8B0C1D22 /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
