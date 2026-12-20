@@ -11,3 +11,6 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# Recreated by `cap sync` (absolute path into node_modules)
+App/CapApp-SPM/symlinks

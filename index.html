@@ -1766,7 +1766,7 @@
       font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px;
     }
     .auth-divider::before, .auth-divider::after { content:''; flex:1; height:1px; background:var(--border); }
-    html.is-native #auth-social-block { display:none !important; }
+    html.is-native:not(.native-social) #auth-social-block { display:none !important; }
     .auth-footer { text-align:center; font-size:11px; color:var(--text-muted); margin-top:20px; letter-spacing:.4px; }
 
     .auth-origin-notice {
@@ -5064,9 +5064,11 @@ const GA4_MEASUREMENT_ID = 'G-H13QQ5ZGEE';
 // user property splits them in reports.
 const _appPlatform = (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform())
   ? (Capacitor.getPlatform ? Capacitor.getPlatform() : 'native') : 'web';
-// signInWithPopup can't run in the iOS app's WKWebView (capacitor://localhost),
-// so the native app is email-only until native Google/Apple sign-in is wired.
+// signInWithPopup can't run in the iOS app's WKWebView (capacitor://localhost).
+// Builds with the FirebaseAuthentication plugin sign in natively instead (see
+// doSocialSignIn); older builds without it stay email-only.
 if (_appPlatform !== 'web') document.documentElement.classList.add('is-native');
+if (_appPlatform !== 'web' && window.Capacitor?.Plugins?.FirebaseAuthentication) document.documentElement.classList.add('native-social');
 // First touch (utm_* from the landing URL), kept on the device so a rider who
 // comes back days later to sign up is still credited to the Reel or creator.
 const _firstTouch = (() => {
@@ -6562,6 +6564,21 @@ async function _createPlayerAccount(newUser, age, showErr, { method = 'email', e
 // the app, a first-timer gets the finish-profile form (showSocialCompleteForm).
 const SOCIAL_PROVIDER_IDS = ['google.com', 'apple.com'];
 let _socialPendingUser = null; // Firebase user sitting on the finish-profile form
+let _nativeSocialName = null;  // Apple sends the name once, natively; the JS user never gets it
+
+// iOS app: the native Apple/Google sheet returns tokens (skipNativeAuth in
+// capacitor.config.json), and the JS SDK signs in with them, so the rest of
+// the flow is the same as the web's.
+async function _nativeSocialSignIn(kind) {
+  const FA = Capacitor.Plugins.FirebaseAuthentication;
+  const res = kind === 'google' ? await FA.signInWithGoogle() : await FA.signInWithApple();
+  const c = res.credential || {};
+  const cred = kind === 'google'
+    ? firebase.auth.GoogleAuthProvider.credential(c.idToken, c.accessToken)
+    : new firebase.auth.OAuthProvider('apple.com').credential({ idToken: c.idToken, rawNonce: c.nonce });
+  _nativeSocialName = res.user?.displayName || null;
+  await _fbAuth.signInWithCredential(cred);
+}
 
 function _isSocialFirebaseUser(fbUser) {
   return !!fbUser && (fbUser.providerData || []).some(p => p && SOCIAL_PROVIDER_IDS.includes(p.providerId));
@@ -6587,8 +6604,11 @@ async function doSocialSignIn(kind) {
   const btns = ['btn-google', 'btn-apple'].map(id => document.getElementById(id)).filter(Boolean);
   btns.forEach(b => { b.disabled = true; });
   try {
-    await _fbAuth.signInWithPopup(provider);
+    if (_appPlatform !== 'web') await _nativeSocialSignIn(kind);
+    else await _fbAuth.signInWithPopup(provider);
   } catch (e) {
+    // Native sheets report a cancel by message: Google "canceled", Apple error 1001.
+    if (_appPlatform !== 'web' && !String(e.code || '').startsWith('auth/') && /cancel|1001/i.test(e.message || '')) return;
     switch (e.code) {
       case 'auth/popup-closed-by-user':
       case 'auth/cancelled-popup-request':
@@ -6626,7 +6646,7 @@ function showSocialCompleteForm(fbUser) {
     .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
   document.getElementById('auth-error').classList.remove('visible');
 
-  document.getElementById('sc-name').value   = (fbUser.displayName || '').trim();
+  document.getElementById('sc-name').value   = (fbUser.displayName || _nativeSocialName || '').trim();
   document.getElementById('sc-resort').value = '';
   document.getElementById('sc-age')._ageSet?.(null);
   document.getElementById('sc-agree').checked = false;
