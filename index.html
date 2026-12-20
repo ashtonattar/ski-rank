@@ -3253,12 +3253,15 @@
     .dl-art { position:relative; height:600px; }
     .dl-photo {
       position:absolute; inset:0 0 60px 70px; border-radius:28px; overflow:hidden;
-      background:#14171b url('assets/landing-photo.jpg') center / cover; /* the pre-redesign app background, cropped so the skier is centered */
-      border:1px solid var(--border);
+      background:#14171b; border:1px solid var(--border);
     }
+    /* The pre-redesign app background. The skier sits 54-85% across, clear of
+       the phone, which covers the box's left ~46% at every desktop width. */
+    .dl-photo-img { position:absolute; inset:0; background:url('assets/landing-photo.jpg') 50% 50% / cover; transform-origin:70% 45%; }
     .dl-photo::after { content:''; position:absolute; inset:0; background:linear-gradient(200deg, transparent 40%, rgba(11,13,16,0.75)); }
+    .dl-phone-pos { position:absolute; left:0; bottom:0; width:262px; }
     .dl-phone {
-      position:absolute; left:0; bottom:0; width:262px; aspect-ratio:390/844;
+      aspect-ratio:390/844;
       border-radius:40px; padding:9px; background:#1b1f24;
       box-shadow:0 0 0 1px rgba(255,255,255,0.1), 0 30px 80px rgba(0,0,0,0.6);
     }
@@ -3271,7 +3274,7 @@
     .dl-step h3 { font-family:var(--font-display); font-size:21px; font-weight:800; margin:10px 0 6px; }
     .dl-step p { font-size:14.5px; color:var(--text-secondary); line-height:1.55; }
     .dl-step .dl-letters { display:flex; gap:6px; margin-top:16px; }
-    .dl-letters span { width:34px; height:34px; display:grid; place-items:center; border-radius:8px; border:1px solid var(--border-light); font-weight:800; color:var(--text-muted); }
+    .dl-letters span { transition:background-color .2s, border-color .2s, color .2s; width:34px; height:34px; display:grid; place-items:center; border-radius:8px; border:1px solid var(--border-light); font-weight:800; color:var(--text-muted); }
     .dl-letters span.on { background:#ff5a6e; border-color:transparent; color:#fff; }
     .dl-split { display:grid; grid-template-columns:1.2fr 1fr; gap:48px; align-items:start; }
     .dl-board { margin-top:22px; border:1px solid var(--border); border-radius:18px; background:var(--bg-surface); padding:6px 20px; }
@@ -3292,7 +3295,7 @@
     .dl-foot a:hover { color:var(--text-primary); }
     .dl-foot span:first-child { margin-right:auto; }
     #desk-landing button:focus-visible, #desk-landing a:focus-visible { outline:2px solid var(--pop); outline-offset:3px; }
-    @media (max-width:1180px) { .dl-art { height:520px; } .dl-phone { width:228px; } }
+    @media (max-width:1180px) { .dl-art { height:520px; } .dl-phone-pos { width:228px; } }
 
     /* ── DESKTOP DUEL HANDOFF (web ≥1024px, signed in) ──
        Replaces the invite form with a QR to the phone. html.duel-here
@@ -3778,8 +3781,8 @@
         </div>
       </div>
       <div class="dl-art" aria-hidden="true">
-        <div class="dl-photo"></div>
-        <div class="dl-phone"><img src="assets/desktop-phone.jpg" alt="" width="390" height="844"></div>
+        <div class="dl-photo"><div class="dl-photo-img"></div></div>
+        <div class="dl-phone-pos"><div class="dl-phone"><img src="assets/desktop-phone.jpg" alt="" width="390" height="844"></div></div>
       </div>
     </section>
 
@@ -17611,6 +17614,7 @@ function _showDeskLanding() {
   _renderDeskBoard();
   _dlTimer = setInterval(_renderDeskBoard, 2000); // fills in once Firestore sync lands
   if (MO) {
+    _deskLandingMotion();
     const items = document.querySelectorAll('#desk-landing .dl-in');
     MO.animate(items, { opacity:[0, 1], transform:['translateY(14px)', 'translateY(0px)'] },
       { ...SPRING_UI, delay: MO.stagger(0.06) });
@@ -17619,20 +17623,80 @@ function _showDeskLanding() {
   }
 }
 
+let _dlBoardHtml = '';
 function _renderDeskBoard() {
   const el = document.getElementById('dl-board');
   if (!el) return;
   const top = sorted().filter(p => p.rating != null && (p.gamesPlayed ?? 0) >= RATED_THRESHOLD).slice(0, 5);
   if (!top.length) return; // keep "Loading rankings…" until the first snapshot
-  el.innerHTML = top.map((p, i) => {
+  const html = top.map((p, i) => {
     const t = tier(p.rating, p.gamesPlayed);
     return `<div class="dl-row">
       <span class="dl-row-n">${i + 1}</span>
       ${avatarHtml(p, 'avatar-sm')}
       <span class="dl-row-name"><b>${escHtml(p.name || '')}</b><small>${escHtml(p.homeResort || '')}</small></span>
-      <span class="dl-row-rt">${fmt(p.rating)} ${tierBadgeHTML(t, t.label)}</span>
+      <span class="dl-row-rt"><span class="dl-num" data-v="${p.rating}">${fmt(p.rating)}</span> ${tierBadgeHTML(t, t.label)}</span>
     </div>`;
   }).join('');
+  if (html === _dlBoardHtml) return; // the 2s refresh would cut the count-up short
+  const first = !_dlBoardHtml;
+  _dlBoardHtml = html;
+  el.innerHTML = html;
+  if (first && MO) _dlBoardIntro(el);
+}
+
+// First fill of the board: rows slide in and ratings count up once it's on screen.
+function _dlBoardIntro(el) {
+  const rows = el.querySelectorAll('.dl-row');
+  rows.forEach(r => { r.style.opacity = '0'; });
+  const stop = MO.inView(el, () => {
+    stop();
+    MO.animate(rows, { opacity:[0, 1], transform:['translateX(-16px)', 'translateX(0px)'] }, { ...SPRING_UI, delay: MO.stagger(0.07) });
+    el.querySelectorAll('.dl-num').forEach(n => {
+      MO.animate(0, +n.dataset.v, { duration:1.1, ease:[.22, 1, .36, 1], onUpdate: x => { n.textContent = fmt(x); } });
+    });
+  }, { root: document.getElementById('desk-landing'), amount: 0.3 });
+}
+
+// Landing motion. MO is null under prefers-reduced-motion, so none of this runs then.
+let _dlMotionOn = false;
+function _deskLandingMotion() {
+  const root = document.getElementById('desk-landing');
+  // Slow settle on the photo, every time the landing opens.
+  MO.animate(root.querySelector('.dl-photo-img'), { transform:['scale(1.06)', 'scale(1)'] }, { duration:12, ease:'easeOut' });
+  if (_dlMotionOn) return;
+  _dlMotionOn = true;
+
+  // Depth: phone and photo drift up at different speeds as the hero scrolls away.
+  const scrollOpts = { container: root, target: root.querySelector('.dl-hero'), offset: ['start start', 'end start'] };
+  MO.scroll(MO.animate(root.querySelector('.dl-phone-pos'), { transform:['translateY(0px)', 'translateY(-90px)'] }, { ease:'linear' }), scrollOpts);
+  MO.scroll(MO.animate(root.querySelector('.dl-photo'), { transform:['translateY(0px)', 'translateY(-30px)'] }, { ease:'linear' }), scrollOpts);
+
+  // The phone leans a few degrees toward the pointer.
+  const art = root.querySelector('.dl-art'), phone = root.querySelector('.dl-phone');
+  const tilt = (rx, ry) => MO.animate(phone, { transform:`perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg)` }, { type:'spring', stiffness:170, damping:20 });
+  const clamp = v => Math.max(-0.5, Math.min(0.5, v));
+  let raf = 0;
+  art.addEventListener('pointermove', e => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const r = phone.getBoundingClientRect();
+      tilt(clamp((e.clientY - r.top) / r.height - 0.5) * -8, clamp((e.clientX - r.left) / r.width - 0.5) * 10);
+    });
+  });
+  art.addEventListener('pointerleave', () => tilt(0, 0));
+
+  // S and K stamp in, one after the other, when "How a duel works" comes into view.
+  const letters = root.querySelectorAll('.dl-letters span.on');
+  letters.forEach(l => l.classList.remove('on'));
+  const stop = MO.inView(root.querySelector('.dl-letters'), () => {
+    stop();
+    letters.forEach((l, i) => setTimeout(() => {
+      l.classList.add('on');
+      MO.animate(l, { transform:['scale(1.3)', 'scale(1)'] }, { type:'spring', visualDuration:0.35, bounce:0.45 });
+    }, 250 + i * 380));
+  }, { root, amount: 0.6 });
 }
 
 // Sidebar "Back to home" for signed-out visitors: reopens the landing,
