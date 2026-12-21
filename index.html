@@ -131,30 +131,11 @@
     /* Sliding active-tab pill (positioned by _motionTabPill). */
     .tab-pill {
       position:absolute; top:8px; left:0; height:calc(100% - 16px - env(safe-area-inset-bottom));
-      border-radius:999px; pointer-events:none; opacity:0; z-index:0;
-      /* Resting cousin of the scrub lens (.tab-lens-glass): same glass, no lift. */
-      background:linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.03) 55%, rgba(255,255,255,0.06));
-      backdrop-filter:saturate(1.6) brightness(1.1); -webkit-backdrop-filter:saturate(1.6) brightness(1.1);
-      box-shadow:
-        inset 0 1px 0.5px rgba(255,255,255,0.4),
-        inset 0 -1px 1px rgba(255,255,255,0.12),
-        inset 0 0 0 0.5px rgba(255,255,255,0.18),
-        inset 0 0 12px rgba(255,255,255,0.05),
-        0 4px 12px rgba(0,0,0,0.25);
-    }
-    .tab-pill::before {
-      content:''; position:absolute; top:2px; left:16%; right:16%; height:40%;
-      border-radius:999px; background:linear-gradient(180deg, rgba(255,255,255,0.2), rgba(255,255,255,0));
+      border-radius:var(--radius); background:rgba(255,255,255,0.06);
+      pointer-events:none; opacity:0; z-index:0;
     }
     .tabbar .nav-btn { z-index:1; }
-    body.light .tab-pill {
-      background:linear-gradient(180deg, rgba(255,255,255,0.7), rgba(255,255,255,0.3) 55%, rgba(255,255,255,0.45));
-      box-shadow:
-        inset 0 1px 0.5px rgba(255,255,255,0.9),
-        inset 0 -1px 1px rgba(10,14,20,0.05),
-        inset 0 0 0 0.5px rgba(10,14,20,0.09),
-        0 4px 12px rgba(10,14,20,0.1);
-    }
+    body.light .tab-pill { background:rgba(10,14,20,0.06); }
 
     /* Tab-bar scrub lens (_initTabScrub): a liquid-glass capsule that follows the
        finger along the bar. Three layers: .tab-lens slides (x), -body pops in/out,
@@ -1584,8 +1565,6 @@
     body.light .nav-btn { color:var(--text-secondary); }
     body.light .nav-btn:hover { background:rgba(255,62,127,0.07); }
     body.light .nav-btn.active { color:var(--ice); background:rgba(255,62,127,0.10); }
-    /* Tab bar: the glass .tab-pill marks the active tab, not a tint. */
-    body.light .tabbar .nav-btn.active, body.light .tabbar .nav-btn:hover { background:none; }
     body.light td { color:var(--text-secondary); border-bottom-color:rgba(255,62,127,0.07); }
     body.light tr:hover td { background:rgba(255,62,127,0.04); }
     body.light #rating-anim-overlay { background:rgba(220,235,245,0.92); }
