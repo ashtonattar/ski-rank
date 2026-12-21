@@ -1761,6 +1761,14 @@
     .social-btn svg { width:18px; height:18px; flex:none; }
     .social-btn-google { background:#fff; color:#1f1f1f; border:1px solid #dadce0; }
     .social-btn-apple  { background:#000; color:#fff;    border:1px solid #333; }
+    .social-btn-email  { background:var(--bg-elevated); color:var(--halogen); border:1px solid var(--border-light); margin-top:8px; }
+    .social-btn-email .icon { width:18px; height:18px; }
+    /* Email forms stay tucked behind "Use email" until tapped — unless the native
+       build has no Google/Apple, where email is the only way in. */
+    html:not(.is-native) #auth-screen.email-closed :is(#form-login, #form-signup),
+    html.native-social #auth-screen.email-closed :is(#form-login, #form-signup) { display:none !important; }
+    #auth-screen:not(.email-closed) #btn-use-email { display:none; }
+    #auth-screen:not(.email-closed) #auth-social-block { margin-bottom:18px; }
     .auth-divider {
       display:flex; align-items:center; gap:10px; margin:18px 0;
       font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px;
@@ -3581,7 +3589,10 @@
           <span>Continue with Apple</span>
         </button>
       </div>
-      <div class="auth-divider">or use email</div>
+      <button type="button" class="social-btn social-btn-email" id="btn-use-email" onclick="openEmailAuth()">
+        <svg class="icon icon-mail"><use href="#i-mail"/></svg>
+        <span>Use email</span>
+      </button>
     </div>
 
     <!-- ── Login ── -->
@@ -7030,6 +7041,7 @@ function showAuthScreen(hint='') {
     screen.classList.add('animating-in');
     setTimeout(() => screen.classList.remove('animating-in'), 350);
   }
+  screen.classList.add('email-closed');
   switchAuthTab('login');
   document.getElementById('auth-error').classList.remove('visible');
   ['li-email','li-password','su-name','su-email','su-resort','su-password','su-confirm'].forEach(id => {
@@ -7098,6 +7110,15 @@ function switchAuthTab(tab) {
   document.getElementById('form-login').style.display  = tab === 'login'  ? 'block' : 'none';
   document.getElementById('form-signup').style.display = tab === 'signup' ? 'block' : 'none';
   document.getElementById('auth-error').classList.remove('visible');
+}
+
+function openEmailAuth() {
+  const screen = document.getElementById('auth-screen');
+  screen.classList.remove('email-closed');
+  const form = document.getElementById(document.getElementById('form-signup').style.display === 'block' ? 'form-signup' : 'form-login');
+  if (MO) MO.animate(form, { opacity:[0, 1], transform:['translateY(-8px)', 'translateY(0px)'] },
+    { type:'spring', visualDuration:0.35, bounce:0.1 }).then(() => _moClear(form));
+  form.querySelector('input')?.focus({ preventScroll:true });
 }
 
 function showForgotPassword() {
