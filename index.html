@@ -4525,7 +4525,8 @@
             <div style="display:flex;gap:8px;margin-top:14px;flex-shrink:0;">
               <input id="chat-input" class="form-input" placeholder="Message…" style="flex:1;"
                 onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}">
-              <button class="btn btn-primary" onclick="sendMessage()" style="padding:0 18px;">Send</button>
+              <!-- mousedown is cancelled so the input keeps focus (and phones keep the keyboard up) -->
+              <button class="btn btn-primary" onmousedown="event.preventDefault()" onclick="sendMessage()" style="padding:0 18px;">Send</button>
             </div>
           </div>
         </div>
@@ -5378,11 +5379,8 @@ function _scheduleColRefresh() {
     checkNotifications();
     updateMessagesBadge();
     if (_activeChatId) openChat(_activeChatId, true);
-    const listEl = document.getElementById('friends-list-items');
-    if (listEl) renderFriendsView();
-    const safe = ['leaderboard', 'players', 'friends', 'confirmations'];
-    if (safe.includes(_activeSection)) nav(_activeSection);
-    if (_activeSection === 'profile') renderMyProfile();
+    renderFriendsView();
+    _refreshView(['leaderboard', 'players', 'confirmations', 'profile']);
   }, 50);
 }
 
@@ -5809,8 +5807,7 @@ function startFirestoreSync() {
             // Guest or wipe in progress — clear stale local cache
             S = { players:[], games:[], pending:[], liveInvites:[], live:null, messages:[], friendRequests:[], challenges:[], tournaments:[] };
             try { localStorage.removeItem(userStoreKey()); } catch(_) {}
-            const safe = ['leaderboard','players','explore','friends','confirmations','tournaments'];
-            if (safe.includes(_activeSection)) nav(_activeSection);
+            _refreshView(['leaderboard','players','explore','friends','confirmations','tournaments']);
           }
           return;
         }
@@ -5902,21 +5899,18 @@ function startFirestoreSync() {
             });
           }
         }
-        const listEl = document.getElementById('friends-list-items');
-        if (listEl) renderFriendsView();
+        renderFriendsView();
         // 'explore' intentionally excluded: state/global is written by nearly everything
         // (messages, friend requests, tournaments, ratings, etc. — see _saveToFirestore),
         // so any other user's unrelated action fires this snapshot while a viewer is
-        // browsing the feed. Routing that through nav('explore') tore down and rebuilt
+        // browsing the feed. Routing that through nav('explore') used to tear down and rebuild
         // every reel-card (via renderExplore()'s feed.innerHTML replace), paused playing
         // videos, and reset scroll position mid-gesture — losing taps on the profile/like/
         // comment action buttons (reported by Grant, peer review round 1). Likes and
         // comments already patch their own DOM nodes in place (toggleLike/postComment/
         // deleteComment), so they stay live without a full rebuild; new clips from other
         // users simply show up next time the viewer (re)opens Explore.
-        const safe = ['leaderboard','players','friends','confirmations','tournaments'];
-        if (safe.includes(_activeSection)) nav(_activeSection);
-        if (_activeSection === 'profile') renderMyProfile();
+        _refreshView(['leaderboard','players','confirmations','profile']); // friends + tournaments: just rendered above
         updateSidebarAvatar();
 
         // The live game's own state (board, phase, disputes, abandon signals) now lives
@@ -7534,9 +7528,9 @@ function closeTrickLib() {
 // ── Snowboard list mode ─────────────────────────────────
 function renderTrickCats() {
   const cats = ['All', ...new Set(_filteredLibrary().map(t => t.cat))];
-  document.getElementById('trick-lib-cats').innerHTML = cats.map(c =>
+  patchHtml(document.getElementById('trick-lib-cats'), cats.map(c =>
     `<button class="tcat-btn ${c === _trickLibCat ? 'active' : ''}" onclick="setTrickCat('${c}')">${c}</button>`
-  ).join('');
+  ).join(''));
 }
 function setTrickCat(cat) { _trickLibCat = cat; renderTrickCats(); renderTrickList(); }
 function renderTrickList() {
@@ -7545,19 +7539,19 @@ function renderTrickList() {
   if (_trickLibCat !== 'All') tricks = tricks.filter(t => t.cat === _trickLibCat);
   if (q) tricks = tricks.filter(t => t.name.toLowerCase().includes(q));
   if (!tricks.length) {
-    document.getElementById('trick-lib-list').innerHTML = `<div style="text-align:center;padding:32px 16px;color:var(--text-muted);font-size:14px;">No tricks found${q?` for "${escHtml(q)}"`:''}.</div>`;
+    patchHtml(document.getElementById('trick-lib-list'), `<div style="text-align:center;padding:32px 16px;color:var(--text-muted);font-size:14px;">No tricks found${q?` for "${escHtml(q)}"`:''}.</div>`);
     return;
   }
   const grouped = {};
   if (_trickLibCat === 'All' && !q) tricks.forEach(t => { (grouped[t.cat]=grouped[t.cat]||[]).push(t); });
   else grouped[''] = tricks;
-  document.getElementById('trick-lib-list').innerHTML = Object.entries(grouped).map(([cat,list]) =>
+  patchHtml(document.getElementById('trick-lib-list'), Object.entries(grouped).map(([cat,list]) =>
     `${cat ? `<div class="trick-cat-heading">${cat}</div>` : ''}
     ${list.map(t => `<div class="trick-item" onclick="selectTrick('${t.name.replace(/'/g,"\\'")}')">
       <span class="trick-item-name">${t.name}</span>
       <span class="trick-item-diff diff-${t.diff}">${DIFF_LABELS[t.diff]}</span>
     </div>`).join('')}`
-  ).join('');
+  ).join(''));
 }
 
 // ── Ski builder mode ────────────────────────────────────
@@ -7593,7 +7587,7 @@ function renderBuilder() {
 
   if (sport === 'snowboard') {
     if (_builderMode === 'jump') {
-      list.innerHTML = `
+      patchHtml(list, `
         <div style="padding:12px 12px 80px;">
           <div class="builder-section">
             <div class="builder-section-label">Direction</div>
@@ -7619,9 +7613,9 @@ function renderBuilder() {
               ${SNOWBOARD.grabs.map(v => _pill(v,'grab',v)).join('')}
             </div>
           </div>
-        </div>`;
+        </div>`);
     } else if (_builderMode === 'rail') {
-      list.innerHTML = `
+      patchHtml(list, `
         <div style="padding:12px 12px 80px;">
           <div class="builder-section">
             <div class="builder-section-label">Takeoff ${opt}</div>
@@ -7647,9 +7641,9 @@ function renderBuilder() {
               ${SNOWBOARD.spinsOff.map(v => _pill(v,'spinOff',v)).join('')}
             </div>
           </div>
-        </div>`;
+        </div>`);
     } else {
-      list.innerHTML = `
+      patchHtml(list, `
         <div style="padding:12px 12px 80px;">
           <div class="builder-section">
             <div class="builder-section-label">Trick</div>
@@ -7663,12 +7657,12 @@ function renderBuilder() {
               ${SNOWBOARD.grabs.map(v => _pill(v,'grab',v)).join('')}
             </div>
           </div>
-        </div>`;
+        </div>`);
     }
   } else {
     // ── Ski builder ───────────────────────────────────────
     if (_builderMode === 'jump') {
-      list.innerHTML = `
+      patchHtml(list, `
         <div style="padding:12px 12px 80px;">
           <div class="builder-section">
             <div class="builder-section-label">Takeoff ${opt}</div>
@@ -7694,9 +7688,9 @@ function renderBuilder() {
               ${SKI.grabs.map(v => _pill(v,'grab',v)).join('')}
             </div>
           </div>
-        </div>`;
+        </div>`);
     } else if (_builderMode === 'rail') {
-      list.innerHTML = `
+      patchHtml(list, `
         <div style="padding:12px 12px 80px;">
           <div class="builder-section">
             <div class="builder-section-label">Takeoff ${opt}</div>
@@ -7722,9 +7716,9 @@ function renderBuilder() {
               ${SKI.spinsOff.map(v => _pill(v,'spinOff',v)).join('')}
             </div>
           </div>
-        </div>`;
+        </div>`);
     } else {
-      list.innerHTML = `
+      patchHtml(list, `
         <div style="padding:12px 12px 80px;">
           <div class="builder-section">
             <div class="builder-section-label">Trick</div>
@@ -7744,7 +7738,7 @@ function renderBuilder() {
               ${SKI.jumpTakeoffs.map(v => _pill(v,'takeoff',v)).join('')}
             </div>
           </div>
-        </div>`;
+        </div>`);
     }
   }
   updateBuilderPreview();
@@ -8246,17 +8240,28 @@ function fmt(raw) { return (raw / 100).toFixed(2); }
 // rounded in-flight value each frame and returns the string to render.
 function countUp(el, target, format = (v) => String(v), duration = 900) {
   if (!el || target == null || isNaN(target)) return;
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  // From 0 when the page opens; on a data refresh from the number already showing
+  // (so an unchanged stat just sits there).
+  const from = _viewArriving || el._countTo == null ? 0 : el._countTo;
+  if (el._countTo === target && !_viewArriving && el._counting) return;
+  el._countTo = target;
+  const run = el._countRun = (el._countRun || 0) + 1;
+  if (from === target || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    el._counting = false;
     el.textContent = format(target);
     return;
   }
+  el._counting = true;
+  el.textContent = format(from);
   const start = performance.now();
   const ease = (t) => 1 - Math.pow(1 - t, 3); // cubic ease-out
   function tick(now) {
-    const p = Math.min(1, (now - start) / duration);
-    const val = Math.round(target * ease(p));
+    if (el._countRun !== run) return;
+    const p = Math.min(1, Math.max(0, (now - start) / duration));
+    const val = Math.round(from + (target - from) * ease(p));
     el.textContent = format(val);
     if (p < 1) requestAnimationFrame(tick);
+    else el._counting = false;
   }
   requestAnimationFrame(tick);
 }
@@ -9108,6 +9113,7 @@ function _scrollableAncestor(el, sheetEl) {
 // tappable inside modals (tournament detail → profile → game detail…), so the
 // newest one moves to the end of <body> to land above whatever opened it.
 function _raiseOverlay(el) { if (el && el !== document.body.lastElementChild) document.body.appendChild(el); }
+function _modalShowing(id) { const c = document.getElementById(id)?.classList; return !!c && !c.contains('hidden') && !c.contains('closing'); }
 function openModal(id)  { const el = document.getElementById(id); _raiseOverlay(el); el.classList.remove('hidden', 'closing'); _motionModalIn(id); }
 function closeModal(id) {
   const el = document.getElementById(id);
@@ -9204,6 +9210,9 @@ function nav(view, _force) {
     showAuthScreen(AUTH_HINTS[view] || 'Sign in to continue.');
     return;
   }
+  // Already on this page (tapped its own tab, or code re-routing here): refresh
+  // it where it stands instead of replaying the page switch.
+  const same = view === _activeSection && document.getElementById(`view-${view}`).classList.contains('active');
   // Save scroll position of the current view before switching
   if (_activeSection) _viewScroll[_activeSection] = _pageScrollY() || 0;
   _activeSection = view;
@@ -9213,9 +9222,9 @@ function nav(view, _force) {
   if (signinBtn) signinBtn.style.display = currentUser ? 'none' : 'flex';
   _deskAccount();
   // Pause any playing reel videos when leaving explore, and hide the post FAB
-  document.querySelectorAll('video.reel-video').forEach(v => v.pause());
+  if (!same) document.querySelectorAll('video.reel-video').forEach(v => v.pause());
   if (view !== 'explore') { const fab = document.getElementById('post-clip-fab'); if (fab) fab.style.display = 'none'; }
-  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  if (!same) document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   document.getElementById(`view-${view}`).classList.add('active');
   // All matches: the tab bar/More sheet and the desktop sidebar each have one.
@@ -9225,9 +9234,22 @@ function nav(view, _force) {
   const MORE_SHEET_VIEWS = ['confirmations', 'players', 'log-game', 'tournaments', 'profile'];
   document.getElementById('nav-more')?.classList.toggle('active', MORE_SHEET_VIEWS.includes(view));
   closeMoreSheet();
+  if (same) {
+    // The log form has no live data, and re-rendering it clears the picks.
+    if (view !== 'log-game') _renderView(view);
+    _motionTabPill();
+    return;
+  }
   // Restore scroll position for the new view (default 0)
   window.scrollTo(0, _viewScroll[view] || 0);
   if (view === 'profile') _histPage = 0;
+  _viewArriving = true; // lets renderers play their entrance (count-ups, chat at the newest message)
+  try { _renderView(view); } finally { _viewArriving = false; }
+  _motionNav(view);
+}
+
+let _viewArriving = false;
+function _renderView(view) {
   ({
     'leaderboard': renderLeaderboard,
     'log-game':    renderLogForm,
@@ -9239,7 +9261,16 @@ function nav(view, _force) {
     'confirmations':   renderConfirmations,
     'tournaments':     renderTournaments,
   })[view]?.();
-  _motionNav(view);
+}
+
+// New data for the page on screen. Never call nav() for this: nav() is a page
+// switch (hides every view, resets scroll, closes the More sheet, replays the
+// entrance), so each Firestore echo of a tap looked like the app reloading.
+function _refreshView(views) {
+  if (!views.includes(_activeSection)) return;
+  if (!currentUser && AUTH_REQUIRED_VIEWS.includes(_activeSection)) return;
+  _deskAccount();
+  _renderView(_activeSection);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -9680,6 +9711,92 @@ function _ageSliderInit(root) {
 }
 document.querySelectorAll('.age-slider').forEach(_ageSliderInit);
 
+// ── In-place rendering ──
+// patchHtml(el, html) is `el.innerHTML = html` without the teardown: it walks the
+// new markup against what's on screen and only touches what differs. Everything
+// else stays the same element, so a refresh (any Firestore snapshot, ours or
+// another rider's) can't restart entrance animations, reload videos and photos,
+// drop focus, or eat a tap. Use it in any renderer that can run while its view
+// is already showing; plain innerHTML there reads as the page reloading.
+//   data-key="…"   identity for list rows, so adding/removing one leaves the rest
+//                  alone (data-mid / data-pid / data-item-id / id work too)
+//   data-keep="…"  same value on both sides = leave this subtree as the user left it
+const _PATCH_KEYS = ['data-key', 'data-mid', 'data-pid', 'data-item-id', 'id'];
+function _patchKey(n) {
+  if (n.nodeType !== 1) return null;
+  for (const a of _PATCH_KEYS) { const v = n.getAttribute(a); if (v) return `${n.nodeName}|${a}|${v}`; }
+  return null;
+}
+// Tap ripples are appended by the click handlers and remove themselves.
+const _patchFx = n => n.nodeType === 1 && (n.classList.contains('btn-ripple') || n.classList.contains('ripple'));
+
+function patchHtml(el, html) {
+  if (!el) return;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = document.importNode(tpl.content, true);
+  // A video's src changes after render (idb: blobs, the f_auto fallback), so
+  // remember what the markup asked for and compare against that.
+  next.querySelectorAll('video').forEach(v => { v._src0 = v.getAttribute('src'); });
+  _patchChildren(el, next);
+}
+
+function _patchChildren(old, next) {
+  const want = [...next.childNodes];
+  const wantKeys = new Set(want.map(_patchKey).filter(Boolean));
+  const have = new Map();
+  for (const c of old.children) { const k = _patchKey(c); if (k && !have.has(k)) have.set(k, c); }
+  let cur = old.firstChild;
+  const drop = n => { const nx = n.nextSibling; n.remove(); return nx; };
+  for (const n of want) {
+    // Step over ripples and past rows that are gone from the new markup.
+    for (;;) {
+      if (!cur) break;
+      if (_patchFx(cur)) { cur = cur.nextSibling; continue; }
+      const ck = _patchKey(cur);
+      if (ck && !wantKeys.has(ck)) { cur = drop(cur); continue; }
+      break;
+    }
+    const k = _patchKey(n);
+    let hit = null;
+    if (k) {
+      hit = have.get(k) || null;
+      have.delete(k);
+      // Only leftovers between here and the match: remove them rather than
+      // move the match (moving an element pauses video and restarts CSS animation).
+      if (hit && hit !== cur) {
+        const between = [];
+        let w = cur;
+        while (w && w !== hit) { between.push(w); w = w.nextSibling; }
+        if (w && between.every(b => b.nodeType !== 1 || (_patchKey(b) && !wantKeys.has(_patchKey(b))))) {
+          between.forEach(b => b.remove());
+          cur = hit;
+        }
+      }
+    } else if (cur && !_patchKey(cur) && cur.nodeName === n.nodeName) hit = cur;
+    if (!hit) { old.insertBefore(n, cur); continue; }
+    if (hit === cur) cur = cur.nextSibling;
+    else old.insertBefore(hit, cur);
+    _patchNode(hit, n);
+  }
+  while (cur) cur = _patchFx(cur) ? cur.nextSibling : drop(cur);
+}
+
+function _patchNode(old, next) {
+  if (old.nodeType !== 1) { if (old.nodeValue !== next.nodeValue) old.nodeValue = next.nodeValue; return; }
+  if (next.dataset?.keep && next.dataset.keep === old.dataset.keep) return;
+  // A clip thumbnail swaps itself for a playing embed when tapped; leave it playing.
+  if (old.classList.contains('clip-thumb') && old.querySelector('iframe') &&
+      old.getAttribute('onclick') === next.getAttribute('onclick')) return;
+  const sameVideo = old.nodeName === 'VIDEO' && old._src0 === next._src0;
+  const skip = a => sameVideo && (a === 'src' || a === 'data-orig');
+  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && !skip(name)) old.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) if (!skip(name) && old.getAttribute(name) !== value) old.setAttribute(name, value);
+  if (old.nodeName === 'VIDEO') old._src0 = next._src0;
+  if (old.nodeName === 'INPUT' && old.type === 'checkbox') old.checked = next.hasAttribute('checked');
+  _patchChildren(old, next);
+}
+
 // Updates a container's children in place when the new markup has the same shape
 // (same count, same data-pid/data-px per slot), so the elements persist and their
 // CSS transitions (role ring, glow) actually run instead of jump-cutting on every
@@ -9881,7 +9998,9 @@ function fillPicker(pickerId) {
   const friends = all.filter(p => myFriends.includes(p.id));
   const others  = all.filter(p => !myFriends.includes(p.id));
   _pickerData[pickerId] = { friends, others };
-  renderPickerList(pickerId, '');
+  // Refreshed by live data while open: keep what's typed in its search box.
+  const drop = document.getElementById(pickerId + '-drop');
+  renderPickerList(pickerId, drop && drop.style.display !== 'none' ? (drop.querySelector('.pp-search')?.value || '') : '');
 }
 
 function renderPickerList(pickerId, query) {
@@ -9907,7 +10026,7 @@ function renderPickerList(pickerId, query) {
 
   const match = p => !excluded.has(p.id) && (!q || p.name.toLowerCase().includes(q) || (p.homeResort||'').toLowerCase().includes(q));
   const itemHtml = p => `
-    <div class="pp-item ${p.id===curVal?'selected':''}" onclick="selectPickerItem('${pickerId}','${p.id}','${escHtml(p.name.replace(/'/g,"\\'"))}')">
+    <div class="pp-item ${p.id===curVal?'selected':''}" data-key="${p.id}" onclick="selectPickerItem('${pickerId}','${p.id}','${escHtml(p.name.replace(/'/g,"\\'"))}')">
       ${avatarHtml(p,'avatar-sm')}
       <span class="pp-item-name">${escHtml(p.name)}</span>
       <span class="pp-item-rating">${ratingDisplay(p.rating, p.gamesPlayed)}</span>
@@ -9923,7 +10042,7 @@ function renderPickerList(pickerId, query) {
   if (otherRows.length)  html += `<div class="pp-section">${friendRows.length ? 'Everyone Else' : 'All Riders'}</div>` + otherRows.map(itemHtml).join('');
   const _sport = (currentUser?.riderType === 'boarder') ? 'snowboarders' : 'skiers';
   if (!friendRows.length && !otherRows.length) html = `<div class="pp-empty">No ${_sport} found</div>`;
-  list.innerHTML = html;
+  patchHtml(list, html);
 }
 
 function _positionDropdown(drop, trigger) {
@@ -9957,9 +10076,10 @@ function openPicker(pickerId) {
   drop.style.display = isOpen ? 'none' : 'block';
   trigger?.classList.toggle('open', !isOpen);
   if (!isOpen) {
-    fillPicker(pickerId);
     const search = drop.querySelector('.pp-search');
-    if (search) { search.value = ''; search.focus(); }
+    if (search) search.value = '';
+    fillPicker(pickerId);
+    if (search) search.focus();
   }
 }
 
@@ -10132,7 +10252,7 @@ function filterLeaderboard() {
   });
   const meIdx = currentUser ? visible.findIndex(r => r.dataset.pid === currentUser.id) : -1;
   const pager = document.getElementById('lb-pager');
-  if (pager) pager.innerHTML = lbPagerHtml(_lbPage, visible.length, 'lbGoToPage(-1)', 'lbGoToPage(1)', meIdx, `lbFindMe(${meIdx})`);
+  if (pager) patchHtml(pager, lbPagerHtml(_lbPage, visible.length, 'lbGoToPage(-1)', 'lbGoToPage(1)', meIdx, `lbFindMe(${meIdx})`));
 
   // Show/hide the active-filter pill
   const pill  = document.getElementById('lb-active-filter');
@@ -10285,9 +10405,9 @@ function renderWeeklyLeaderboard() {
   if (_lbWeeklyPage < 0) _lbWeeklyPage = 0;
   const wkStart = _lbWeeklyPage * LB_PAGE_SIZE;
   const wkMeIdx = currentUser ? rows.findIndex(r => r.id === currentUser.id) : -1;
-  if (wkPager) wkPager.innerHTML = lbPagerHtml(_lbWeeklyPage, rows.length, 'lbWeeklyGoToPage(-1)', 'lbWeeklyGoToPage(1)', wkMeIdx, `lbFindMe(${wkMeIdx})`);
+  if (wkPager) patchHtml(wkPager, lbPagerHtml(_lbWeeklyPage, rows.length, 'lbWeeklyGoToPage(-1)', 'lbWeeklyGoToPage(1)', wkMeIdx, `lbFindMe(${wkMeIdx})`));
 
-  body.innerHTML = rows.slice(wkStart, wkStart + LB_PAGE_SIZE).map((r, i) => `
+  patchHtml(body, rows.slice(wkStart, wkStart + LB_PAGE_SIZE).map((r, i) => `
     <tr data-pid="${r.id}" onclick="showProfile('${r.id}')" style="cursor:pointer;">
       <td class="td-rank">${wkStart + i + 1}</td>
       <td>
@@ -10304,7 +10424,7 @@ function renderWeeklyLeaderboard() {
       <td class="td-win">${r.wins}</td>
       <td class="td-loss">${r.losses}</td>
       <td style="color:var(--text-muted);font-size:12.5px;">${r.games}</td>
-    </tr>`).join('');
+    </tr>`).join(''));
 }
 
 function renderLeaderboard() {
@@ -10340,12 +10460,12 @@ function renderLeaderboard() {
   const winRateDisplay  = myWinRate !== null ? `${myWinRate}%` : '—';
 
   // Signed out there are no personal stats — render nothing (strip hides via :empty).
-  document.getElementById('global-stats').innerHTML = !me ? '' : `
-    <div class="stat-card"><div class="stat-label">Rank</div><div class="stat-val c-accent" id="stat-rank">${myRank ? '#0' : rankDisplay}</div></div>
-    <div class="stat-card"><div class="stat-label">Games</div><div class="stat-val c-primary" id="stat-games">${me ? '0' : gamesDisplay}</div></div>
-    <div class="stat-card"><div class="stat-label">Peak</div><div class="stat-val c-success" id="stat-peak">${myPeakRating ? '0.00' : peakDisplay}</div></div>
-    <div class="stat-card"><div class="stat-label">Win Rate</div><div class="stat-val" id="stat-winrate">${myWinRate !== null ? '0%' : winRateDisplay}</div></div>
-  `;
+  patchHtml(document.getElementById('global-stats'), !me ? '' : `
+    <div class="stat-card"><div class="stat-label">Rank</div><div class="stat-val c-accent" id="stat-rank">${rankDisplay}</div></div>
+    <div class="stat-card"><div class="stat-label">Games</div><div class="stat-val c-primary" id="stat-games">${gamesDisplay}</div></div>
+    <div class="stat-card"><div class="stat-label">Peak</div><div class="stat-val c-success" id="stat-peak">${peakDisplay}</div></div>
+    <div class="stat-card"><div class="stat-label">Win Rate</div><div class="stat-val" id="stat-winrate">${winRateDisplay}</div></div>
+  `);
   if (myRank)          countUp(document.getElementById('stat-rank'),    myRank,         v => `#${v}`);
   if (me)              countUp(document.getElementById('stat-games'),   me.gamesPlayed, v => String(v));
   if (myPeakRating)    countUp(document.getElementById('stat-peak'),    myPeakRating,   v => fmt(v));
@@ -10366,7 +10486,7 @@ function renderLeaderboard() {
       table.style.display = '';
       loading.style.display = 'none';
       empty.style.display = 'none';
-      body.innerHTML = Array.from({length:8}, () => `
+      patchHtml(body, Array.from({length:8}, () => `
         <tr>
           <td><span class="skel-bar" style="width:18px;"></span></td>
           <td><span class="skel-bar" style="width:120px;"></span></td>
@@ -10377,7 +10497,7 @@ function renderLeaderboard() {
           <td class="lb-col-games"><span class="skel-bar" style="width:28px;"></span></td>
           <td class="lb-col-games"><span class="skel-bar" style="width:28px;"></span></td>
           <td class="lb-col-change"><span class="skel-bar" style="width:44px;"></span></td>
-        </tr>`).join('');
+        </tr>`).join(''));
     } else {
       table.style.display = 'none';
       loading.style.display = 'none';
@@ -10388,7 +10508,7 @@ function renderLeaderboard() {
   table.style.display='table'; empty.style.display='none'; loading.style.display='none';
 
   // Ranked players get a position number; provisional/unrated ones just show —
-  body.innerHTML = pl.map((p, i) => {
+  patchHtml(body, pl.map((p, i) => {
     const isUnrated     = p.rating == null;
     const isProvisional = !isUnrated && p.gamesPlayed < RATED_THRESHOLD;
     const isOfficial    = !isUnrated && !isProvisional;
@@ -10449,7 +10569,7 @@ function renderLeaderboard() {
               : '<span style="color:var(--text-muted);font-size:12px;">—</span>'}
         </td>
       </tr>`;
-  }).join('');
+  }).join(''));
 
   // Populate mountain dropdown with unique homeResort values
   const mountainSel = document.getElementById('lb-mountain');
@@ -10458,8 +10578,12 @@ function renderLeaderboard() {
     const resorts = [...new Set(
       pl.map(p => p.homeResort).filter(Boolean).sort()
     )];
-    mountainSel.innerHTML = `<option value="">All Mountains</option>` +
-      resorts.map(r => `<option value="${r.toLowerCase()}"${r.toLowerCase()===currentMtn?'selected':''}>${r}</option>`).join('');
+    const resortKey = resorts.join('|'); // only rebuilt when the list changes, so an open dropdown stays open
+    if (mountainSel._resortKey !== resortKey) {
+      mountainSel._resortKey = resortKey;
+      mountainSel.innerHTML = `<option value="">All Mountains</option>` +
+        resorts.map(r => `<option value="${r.toLowerCase()}"${r.toLowerCase()===currentMtn?' selected':''}>${r}</option>`).join('');
+    }
   }
 
   // Re-apply any active filters and inject the no-results row
@@ -11049,7 +11173,7 @@ function renderLiveSetup() {
       const p2Name = byId(acceptedJudgeInvite.p2Id)?.name || 'Player 2';
       document.getElementById('live-invite-form').style.display    = 'none';
       document.getElementById('live-invite-waiting').style.display = 'block';
-      document.getElementById('live-invite-waiting').innerHTML = `
+      patchHtml(document.getElementById('live-invite-waiting'), `
         <div style="display:inline-block;font-size:44px;animation:spin 2.5s linear infinite;margin-bottom:14px;"><svg class="icon icon-scale"><use href="#i-scale"/></svg></div>
         <div style="font-family:var(--font-display);font-weight:700;font-size:19px;letter-spacing:-0.02em;margin-bottom:4px;">YOU'RE THE JUDGE</div>
         <div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;">
@@ -11063,7 +11187,7 @@ function renderLiveSetup() {
           if(ji){_setInviteStatus(ji.id,'pending');}
           document.getElementById('live-invite-form').style.display='block';
           document.getElementById('live-invite-waiting').style.display='none';
-        ">Leave</button>`;
+        ">Leave</button>`);
     // Restore waiting UI if there's already a pending invite from the current user
     } else {
       const pendingInvite = S.liveInvites.find(i => i.fromId === currentUser?.id && i.status === 'pending');
@@ -11170,7 +11294,7 @@ function _renderStats(container, st, riders, live) {
   const clock = live
     ? `<span class="gs-clock" data-start="${st.startedAt}">${_fmtClock(Date.now() - st.startedAt)}</span>`
     : `<span>${_fmtClock((st.lastAt || st.startedAt) - st.startedAt)}</span>`;
-  container.innerHTML = `
+  patchHtml(container, `
     <div class="gs-card">
       <div class="gs-head"><span class="gs-title">Game stats</span><span class="gs-meta">${clock} · ${st.tricks} trick${st.tricks === 1 ? '' : 's'}</span></div>
       <div class="gs-grid">
@@ -11179,7 +11303,7 @@ function _renderStats(container, st, riders, live) {
         ${cells('Land rate', 'r', rate(a) == null ? '–' : rate(a) + '%', rate(b) == null ? '–' : rate(b) + '%', rate(a), rate(b))}
         ${cells('Best streak', 's', a.best, b.best, a.best, b.best)}
       </div>
-    </div>`;
+    </div>`);
   const changed = [...container.querySelectorAll('[data-k]')].filter(el => el.dataset.k in before && before[el.dataset.k] !== el.textContent);
   if (changed.length) {
     if (MO) MO.animate(changed, { opacity:[0, 1], scale:[0.8, 1] }, SPRING_POP).then(() => _moClear(changed));
@@ -11231,16 +11355,15 @@ function drawBoard() {
     if (g.phase === 'waiting-for-judge') {
       const judgeName = g.judgeId ? (byId(g.judgeId)?.name || 'the judge') : 'the judge';
       document.getElementById('phase-wait').style.display = 'block';
-      document.getElementById('phase-wait-msg').innerHTML =
-        `<svg class="icon icon-scale"><use href="#i-scale"/></svg> Waiting for <strong style="color:var(--primary);">${judgeName}</strong> to join…<br>
-         <span style="font-size:12px;color:var(--text-muted);">The judge needs to accept their invite in their inbox</span>`;
+      patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-scale"><use href="#i-scale"/></svg> Waiting for <strong style="color:var(--primary);">${judgeName}</strong> to join…<br>
+         <span style="font-size:12px;color:var(--text-muted);">The judge needs to accept their invite in their inbox</span>`);
 
     } else if (g.phase === 'judge-pick-setter') {
       if (amIJudge) {
         // Judge picks who sets first
         const p1 = byId(g.p1), p2 = byId(g.p2);
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML = `
+        patchHtml(document.getElementById('phase-wait-msg'), `
           <div style="font-size:14px;font-weight:700;margin-bottom:14px;"><svg class="icon icon-scale"><use href="#i-scale"/></svg> Who sets first?</div>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="judgePickSetter('${p1.id}')">
@@ -11249,11 +11372,10 @@ function drawBoard() {
             <button class="btn btn-primary" onclick="judgePickSetter('${p2.id}')">
               ${avatarHtml(p2,'avatar-sm')} <span style="margin-left:6px;">${p2.name}</span>
             </button>
-          </div>`;
+          </div>`);
       } else {
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-scale"><use href="#i-scale"/></svg> Waiting for the judge to pick who sets first…`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-scale"><use href="#i-scale"/></svg> Waiting for the judge to pick who sets first…`);
       }
 
     } else if (g.phase === 'pick-setter') {
@@ -11263,7 +11385,7 @@ function drawBoard() {
       const otherId = currentUser?.id === g.p1 ? g.p2 : g.p1;
       document.getElementById('phase-wait').style.display = 'block';
       if (!myVote) {
-        document.getElementById('phase-wait-msg').innerHTML = `
+        patchHtml(document.getElementById('phase-wait-msg'), `
           <div style="font-size:13px;font-weight:700;margin-bottom:12px;">Who should set first?</div>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
             <button class="btn btn-outline btn-sm" style="display:flex;align-items:center;gap:6px;" onclick="voteForSetter('${p1p.id}')">
@@ -11272,12 +11394,12 @@ function drawBoard() {
             <button class="btn btn-outline btn-sm" style="display:flex;align-items:center;gap:6px;" onclick="voteForSetter('${p2p.id}')">
               ${avatarHtml(p2p,'avatar-sm')} ${p2p.name}
             </button>
-          </div>`;
+          </div>`);
       } else {
         const voteLabel = escHtml(byId(myVote)?.name||'');
-        document.getElementById('phase-wait-msg').innerHTML = `
+        patchHtml(document.getElementById('phase-wait-msg'), `
           <div style="font-size:13px;margin-bottom:4px;">You voted: <strong style="color:var(--primary);">${voteLabel}</strong></div>
-          <div style="font-size:12px;color:var(--text-muted);"><svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(otherId)?.name||'')} to vote…</div>`;
+          <div style="font-size:12px;color:var(--text-muted);"><svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(otherId)?.name||'')} to vote…</div>`);
       }
 
     } else if (g.phase === 'setting') {
@@ -11286,8 +11408,7 @@ function drawBoard() {
         document.getElementById('setter-label').textContent = byId(g.setterId).name;
       } else {
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(g.setterId).name)} to name and attempt their trick…`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(g.setterId).name)} to name and attempt their trick…`);
       }
 
     } else if (g.phase === 'judging-setter') {
@@ -11298,8 +11419,7 @@ function drawBoard() {
         document.getElementById('judge-setter-trick').textContent = g.trick || '—';
       } else {
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(judgeLabel)} to judge the trick…`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(judgeLabel)} to judge the trick…`);
       }
 
     } else if (g.phase === 'copying') {
@@ -11310,13 +11430,11 @@ function drawBoard() {
         document.getElementById('trick-display').textContent = g.trick || '—';
       } else if (amICopier) {
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-skis"><use href="#i-skis"/></svg> Your turn — go attempt: <strong style="color:var(--primary);">${g.trick || '—'}</strong><br>
-           <span style="font-size:12px;color:var(--text-muted);">${callerName} will judge whether you land it</span>`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-skis"><use href="#i-skis"/></svg> Your turn — go attempt: <strong style="color:var(--primary);">${g.trick || '—'}</strong><br>
+           <span style="font-size:12px;color:var(--text-muted);">${callerName} will judge whether you land it</span>`);
       } else {
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(copierId).name)} to attempt the copy…`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(copierId).name)} to attempt the copy…`);
       }
 
     } else if (g.phase === 'revenge') {
@@ -11327,13 +11445,11 @@ function drawBoard() {
         document.getElementById('revenge-trick').textContent = g.trick || '—';
       } else if (amICopier) {
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-fire"><use href="#i-fire"/></svg> Revenge time! Go land: <strong style="color:var(--fire);">${g.trick || '—'}</strong><br>
-           <span style="font-size:12px;color:var(--text-muted);">Land it and ${byId(g.setterId).name} takes the letter. ${callerName} will call it.</span>`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-fire"><use href="#i-fire"/></svg> Revenge time! Go land: <strong style="color:var(--fire);">${g.trick || '—'}</strong><br>
+           <span style="font-size:12px;color:var(--text-muted);">Land it and ${byId(g.setterId).name} takes the letter. ${callerName} will call it.</span>`);
       } else {
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(copierId).name)}'s revenge attempt…`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(copierId).name)}'s revenge attempt…`);
       }
 
     } else if (g.phase === 'dispute') {
@@ -11342,12 +11458,11 @@ function drawBoard() {
       if (amICaller) {
         // The caller already made their call — just wait for the other player to confirm/deny.
         document.getElementById('phase-wait').style.display = 'block';
-        document.getElementById('phase-wait-msg').innerHTML =
-          `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(callerId === g.p1 ? g.p2 : g.p1)?.name||'')} to confirm your call…`;
+        patchHtml(document.getElementById('phase-wait-msg'), `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Waiting for ${escHtml(byId(callerId === g.p1 ? g.p2 : g.p1)?.name||'')} to confirm your call…`);
       } else {
         document.getElementById('phase-dispute').style.display = 'block';
         // Describe the call
-        document.getElementById('dispute-call-desc').innerHTML = callDesc(g.pendingCall?.type, g);
+        patchHtml(document.getElementById('dispute-call-desc'), callDesc(g.pendingCall?.type, g));
         // Show vote buttons or waiting message
         const myVote = currentUser ? (g.disputeVotes || {})[currentUser.id] : null;
         if (!myVote && (amISetter || amICopier)) {
@@ -11356,9 +11471,9 @@ function drawBoard() {
         } else {
           document.getElementById('dispute-vote-btns').style.display = 'none';
           document.getElementById('dispute-voted-msg').style.display = 'block';
-          document.getElementById('dispute-voted-msg').innerHTML = myVote
+          patchHtml(document.getElementById('dispute-voted-msg'), myVote
             ? `You voted <strong>${myVote === 'confirm' ? '<svg class="icon icon-check-circle icon-success"><use href="#i-check-circle"/></svg> Confirm' : '<svg class="icon icon-x-circle icon-danger"><use href="#i-x-circle"/></svg> Deny'}</strong> — resolving…`
-            : `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Reviewing the call…`;
+            : `<svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg> Reviewing the call…`);
         }
         // Strike tracker
         const strikes = g.strikes || {};
@@ -11371,7 +11486,7 @@ function drawBoard() {
             <div style="font-size:10px;color:${s>=3?'var(--danger)':'var(--text-muted)'};">${s}/3 strikes</div>
           </div>`;
         }).join('');
-        document.getElementById('dispute-strikes').innerHTML = strikeHtml;
+        patchHtml(document.getElementById('dispute-strikes'), strikeHtml);
       }
     }
 
@@ -11836,7 +11951,7 @@ function showMatchCancelled() {
   document.getElementById('live-over-section').style.display = 'block';
   const abandonBtn = document.getElementById('abandon-btn');
   if (abandonBtn) abandonBtn.style.display = 'none';
-  document.getElementById('live-over-section').innerHTML = `
+  patchHtml(document.getElementById('live-over-section'), `
     <div class="game-over-banner" style="position:relative;">
       <button onclick="dismissLiveGameOver()" style="position:absolute;top:10px;right:12px;background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;line-height:1;padding:4px;"><svg class="icon icon-close"><use href="#i-close"/></svg></button>
       <h2 style="color:var(--danger);">${icon} ${heading}</h2>
@@ -11851,19 +11966,23 @@ function showMatchCancelled() {
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
         <button class="btn btn-primary" onclick="dismissLiveGameOver()">Back to Play</button>
       </div>
-    </div>`;
+    </div>`);
   _gameOverIn(document.getElementById('live-over-section'));
 }
 // Keep old name as alias for callers
 function showJudgeCancelled() { showMatchCancelled(); }
 
+let _ratingRevealFor = null; // live game id whose rating reveal already played
 function showGameOver(winnerId, loserId, game) {
   const winner = byId(winnerId), loser = byId(loserId);
   if (!winner||!loser) return;
   const _amPlayer = currentUser && (currentUser.id === winnerId || currentUser.id === loserId);
   if (_amPlayer) {
     const rd = S.live?.ratingDelta;
-    if (rd) showRatingAnim(winner, loser, { player1EndRating: rd.winnerNew, player2EndRating: rd.loserNew, winnerDelta: rd.winnerDelta, loserDelta: rd.loserDelta });
+    if (rd && _ratingRevealFor !== S.live.id) {
+      _ratingRevealFor = S.live.id;
+      showRatingAnim(winner, loser, { player1EndRating: rd.winnerNew, player2EndRating: rd.loserNew, winnerDelta: rd.winnerDelta, loserDelta: rd.loserDelta });
+    }
   }
   const rd = S.live?.ratingDelta;
   const hasRatings = rd && winner.gamesPlayed >= 3 && loser.gamesPlayed >= 3;
@@ -11887,7 +12006,7 @@ function showGameOver(winnerId, loserId, game) {
   document.getElementById('live-over-section').style.display='block';
   const abandonBtn = document.getElementById('abandon-btn');
   if (abandonBtn) abandonBtn.style.display = 'none';
-  document.getElementById('live-over-section').innerHTML = `
+  patchHtml(document.getElementById('live-over-section'), `
     <div class="game-over-banner" style="position:relative;">
       <button onclick="dismissLiveGameOver()" style="position:absolute;top:10px;right:12px;background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;line-height:1;padding:4px;"><svg class="icon icon-close"><use href="#i-close"/></svg></button>
       <h2><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> GAME OVER!</h2>
@@ -11898,11 +12017,11 @@ function showGameOver(winnerId, loserId, game) {
         <button class="btn btn-primary" onclick="shareGameResult()">
           <svg class="icon icon-upload"><use href="#i-upload"/></svg> Share Result
         </button>
-        <button class="btn btn-ghost btn-sm" id="lv-submit-btn" onclick="submitLiveClipAndReset()">New Game</button>
+        <button class="btn btn-ghost btn-sm" id="lv-submit-btn" data-keep="${S.live?.id || ''}" onclick="submitLiveClipAndReset()">New Game</button>
       </div>
       <div style="margin-top:20px;text-align:left;">
         <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;"><svg class="icon icon-video"><use href="#i-video"/></svg> Attach a Video Clip</div>
-        <div class="clip-box" id="lv-clip-box" style="background:rgba(0,0,0,0.2);">
+        <div class="clip-box" id="lv-clip-box" data-keep="${S.live?.id || ''}" style="background:rgba(0,0,0,0.2);">
           <div class="clip-box-inner">
               <input type="hidden" id="lv-clip-url">
               <label class="btn btn-outline" style="cursor:pointer;">
@@ -11912,7 +12031,7 @@ function showGameOver(winnerId, loserId, game) {
           <div id="lv-clip-preview" style="display:none;margin-top:12px;"></div>
         </div>
       </div>
-    </div>`;
+    </div>`);
   _gameOverIn(document.getElementById('live-over-section'));
 }
 
@@ -12089,7 +12208,7 @@ function renderPlayers() {
 
   const rSearch = document.getElementById('riders-search');
 
-  list.innerHTML = pl.map(p => {
+  patchHtml(list, pl.map(p => {
     const t=tier(p.rating, p.gamesPlayed);
     const searchText = [p.name, p.location, p.homeResort].filter(Boolean).join(' ');
     const place = p.homeResort
@@ -12098,7 +12217,7 @@ function renderPlayers() {
     const tierTag = `<span class="rider-tier" style="color:${t.color};">${t.icon} ${t.provisional ? 'Provisional' : t.label}</span>`;
     const sub = [tierTag, place || (p.gamesPlayed ? '' : 'No games yet')].filter(Boolean).join('<span class="rider-dot">·</span>');
     return `
-      <div class="rider-row" data-rider="${searchText.replace(/"/g,'&quot;')}" data-ridertype="${p.riderType||'skier'}" onclick="showProfile('${p.id}')">
+      <div class="rider-row" data-key="${p.id}" data-rider="${searchText.replace(/"/g,'&quot;')}" data-ridertype="${p.riderType||'skier'}" onclick="showProfile('${p.id}')">
         ${avatarHtml(p, 'avatar-md')}
         <div class="rider-main">
           <div class="rider-name">${escHtml(p.name)}</div>
@@ -12110,9 +12229,7 @@ function renderPlayers() {
         </div>
         ${currentUser ? riderActBtn(p.id) : ''}
       </div>`;
-  }).join('');
-
-  list.innerHTML += `<div id="riders-no-results" style="display:none;text-align:center;padding:22px;color:var(--text-muted);font-size:13px;">No riders match your search.</div>`;
+  }).join('') + `<div id="riders-no-results" style="display:none;text-align:center;padding:22px;color:var(--text-muted);font-size:13px;">No riders match your search.</div>`);
 
   // Re-apply active search/filter after re-render
   filterRiders(rSearch?.value || '');
@@ -12208,7 +12325,7 @@ function riderActBtn(otherId) {
 function refreshModalFriendBtn(playerId) {
   const wrap = document.getElementById('modal-friend-btn');
   if (!wrap) return;
-  wrap.innerHTML = friendBtn(playerId, true);
+  patchHtml(wrap, friendBtn(playerId, true));
 }
 
 function sendFriendRequest(toId) {
@@ -12366,7 +12483,7 @@ function followBtn(otherId, modal=false) {
 }
 function refreshModalFollowBtn(playerId) {
   const wrap = document.getElementById('modal-follow-btn');
-  if (wrap) wrap.innerHTML = followBtn(playerId, true);
+  if (wrap) patchHtml(wrap, followBtn(playerId, true));
   const followerCountEl = document.getElementById('modal-follower-count');
   if (followerCountEl && _profileId === playerId) followerCountEl.textContent = followerCount(playerId);
 }
@@ -12459,7 +12576,12 @@ function renderExplore() {
   empty.style.display = 'none';
   feed.style.display  = 'block';
 
-  feed.innerHTML = ranked.map((item, i) => {
+  // Hold the clip being watched in place if cards above it come or go.
+  const h = feed.clientHeight;
+  const watching = !_viewArriving && h ? feed.children[Math.round(feed.scrollTop / h)] : null;
+  const y0 = watching?.getBoundingClientRect().top;
+
+  patchHtml(feed, ranked.map((item, i) => {
     const isYt    = /youtube\.com|youtu\.be/.test(item.clipUrl);
     const isVimeo = /vimeo\.com/.test(item.clipUrl);
 
@@ -12469,7 +12591,7 @@ function renderExplore() {
            <div>Tap to open clip</div>
            <a href="${item.clipUrl}" target="_blank" rel="noopener" class="btn btn-outline" style="margin-top:4px;">Watch on ${isYt?'YouTube':'Vimeo'} ↗</a>
          </div>`
-      : `<video class="reel-video" id="reel-vid-${i}"
+      : `<video class="reel-video" data-key="vid" id="reel-vid-${i}"
            ${item.clipUrl.startsWith('idb:') ? 'src=""' : clipVideoSrcAttrs(item.clipUrl)}
            playsinline autoplay loop muted
            style="object-fit:cover;"
@@ -12580,7 +12702,12 @@ function renderExplore() {
           ${i === 0 ? `<div class="reel-scroll-hint">↑ scroll for more</div>` : ''}
         </div>`;
     }
-  }).join('');
+  }).join(''));
+
+  if (watching?.isConnected) {
+    const dy = watching.getBoundingClientRect().top - y0;
+    if (Math.abs(dy) > 1) feed.scrollTo({ top: feed.scrollTop + dy, behavior: 'instant' });
+  }
 
   _alignPostClipFab();
   if (_exploreTab === 'week') renderCotwBoard();
@@ -12615,7 +12742,8 @@ function renderExplore() {
       if (!url) return;
       const vid  = document.getElementById(`reel-vid-${i}`);
       const card = document.getElementById(`reel-${i}`);
-      if (!vid) return;
+      if (!vid || vid._idbRef === item.clipUrl) return; // already loaded by an earlier render
+      vid._idbRef = item.clipUrl;
       vid.src = url;
       vid.load(); // tell the browser to load the new src
       // Trigger play if the card is at least partially visible
@@ -12774,20 +12902,20 @@ function closeComments() {
   _commentsItemId = null;
 }
 
-function renderCommentsList(itemId) {
+function renderCommentsList(itemId, keepScroll = false) {
   const comments = getComments(itemId);
   const count = comments.length;
   document.getElementById('comments-drawer-count').textContent = count ? `(${count})` : '';
   const list = document.getElementById('comments-list');
   if (!comments.length) {
-    list.innerHTML = `<div style="text-align:center;padding:40px 20px;color:var(--text-muted);font-size:13px;">No comments yet. Be the first!</div>`;
+    patchHtml(list, `<div style="text-align:center;padding:40px 20px;color:var(--text-muted);font-size:13px;">No comments yet. Be the first!</div>`);
     return;
   }
-  list.innerHTML = comments.map(c => {
+  patchHtml(list, comments.map(c => {
     const author = byId(c.userId);
     const canDelete = currentUser && (c.userId === currentUser.id);
     return `
-      <div class="comment-item">
+      <div class="comment-item" data-key="${c.id}">
         ${avatarHtml(author || {id: c.userId, name: c.userName}, 'avatar-sm')}
         <div class="comment-bubble">
           <div class="comment-author" onclick="showProfile('${c.userId}')">${escHtml(c.userName)}</div>
@@ -12801,8 +12929,8 @@ function renderCommentsList(itemId) {
           </div>
         </div>
       </div>`;
-  }).join('');
-  list.scrollTop = list.scrollHeight;
+  }).join(''));
+  if (!keepScroll) list.scrollTop = list.scrollHeight;
 }
 
 function postComment() {
@@ -12852,7 +12980,7 @@ function deleteComment(itemId, commentId) {
       }).catch(e => console.warn('Comment-like cleanup failed:', e));
     }
   }
-  renderCommentsList(itemId);
+  renderCommentsList(itemId, true);
   const countEl = document.getElementById(`comment-count-${itemId}`);
   if (countEl) countEl.textContent = getCommentCount(itemId) || '';
 }
@@ -13917,9 +14045,9 @@ function renderCotwBoard(animate) {
   const champ = champId ? feed.find(it => it.id === champId) : null;
   const champWho = champ && _cotwWho(champ);
 
-  board.innerHTML = `<div class="cotw-inner">
+  patchHtml(board, `<div class="cotw-inner">
     <div class="cotw-head"><h2>Clip of the Week</h2><span class="cotw-clock" id="cotw-clock">${_cotwCountdown()}</span></div>
-    ${champ ? `<div class="cotw-champ" onclick="openCotwClip('${champ.id}')">
+    ${champ ? `<div class="cotw-champ" data-key="champ-${champ.id}" onclick="openCotwClip('${champ.id}')">
       ${_cotwThumb(champ)}
       <div class="cotw-who">
         <div class="cotw-champ-label"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> Last week's winner</div>
@@ -13932,7 +14060,7 @@ function renderCotwBoard(animate) {
     ${race.length ? `<div class="cotw-list">${race.map(({ it, sc }, i) => {
       const who = _cotwWho(it);
       const comments = (sc.score - sc.likers) / 2;
-      return `<div class="cotw-row" onclick="openCotwClip('${it.id}')">
+      return `<div class="cotw-row" data-key="${it.id}" onclick="openCotwClip('${it.id}')">
         <div class="cotw-rank">${i + 1}</div>
         ${_cotwThumb(it)}
         <div class="cotw-who"><div class="cotw-name">${escHtml(who.name)}</div><div class="cotw-sub">${escHtml(who.sub)}</div></div>
@@ -13941,7 +14069,7 @@ function renderCotwBoard(animate) {
     }).join('')}</div>`
     : `<div class="cotw-empty">No clips posted this week yet.<br>Post one and it's in the race.${currentUser ? `<div style="margin-top:14px;"><button class="btn btn-primary btn-sm" onclick="openPostClip()">Post a Clip</button></div>` : ''}</div>`}
     <div class="cotw-rules">Like = 1 pt · Comment = 2 pts · your own don't count.<br>The top clip when the week ends Monday gets crowned and pinned to the top of the feed all next week.</div>
-  </div>`;
+  </div>`);
 
   if (animate && MO) {
     const rows = board.querySelectorAll('.cotw-champ, .cotw-row');
@@ -13990,7 +14118,7 @@ function renderFriendsView() {
   }
   emptyEl.style.display = 'none';
 
-  listEl.innerHTML = friends.map(f => {
+  patchHtml(listEl, friends.map(f => {
     const unread  = getUnread(f.id);
     const msgs    = getConvo(f.id);
     const last    = msgs[msgs.length - 1];
@@ -14002,7 +14130,7 @@ function renderFriendsView() {
       ? escHtml((last.fromId === currentUser.id ? 'You: ' : '') + last.text.slice(0, 28) + (last.text.length > 28 ? '…' : ''))
       : 'No messages yet';
     return `
-      <div class="friend-row ${_activeChatId === f.id ? 'active' : ''}" onclick="openChat('${f.id}')">
+      <div class="friend-row ${_activeChatId === f.id ? 'active' : ''}" data-key="${f.id}" onclick="openChat('${f.id}')">
         ${avatarHtml(f, 'avatar-sm')}
         <div style="flex:1;min-width:0;">
           <div style="font-size:13px;font-weight:${unread ? '800' : '600'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(f.name)}</div>
@@ -14010,7 +14138,7 @@ function renderFriendsView() {
         </div>
         ${unread ? `<span class="friend-unread">${unread}</span>` : ''}
       </div>`;
-  }).join('');
+  }).join(''));
 
   // If a chat was open, keep it open (re-render it)
   if (_activeChatId) openChat(_activeChatId, false);
@@ -14039,20 +14167,23 @@ function openChat(friendId, scrollToBottom=true) {
   activeChat.style.display = 'flex';
 
   // Header
-  document.getElementById('chat-header').innerHTML = `
+  patchHtml(document.getElementById('chat-header'), `
     ${avatarHtml(friend, 'avatar-sm')}
     <div style="flex:1;">
       <div style="font-weight:700;font-size:14px;">${pLink(friend.id, friend.name)}</div>
       <div style="font-size:11px;color:var(--text-muted);">${friend.homeResort ? '<svg class="icon icon-mountain"><use href="#i-mountain"/></svg> ' + escHtml(friend.homeResort) : 'Skier'}</div>
-    </div>`;
+    </div>`);
 
   // Messages
   const msgs = getConvo(friendId);
   const msgsEl = document.getElementById('chat-messages');
+  // Follow new messages only if you're already at the bottom; reading back
+  // through the history must not get yanked down by a background refresh.
+  const atBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
   if (!msgs.length) {
-    msgsEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:12.5px;padding:20px 0;">Say hi to ${escHtml(friend.name)}! 👋</div>`;
+    patchHtml(msgsEl, `<div style="text-align:center;color:var(--text-muted);font-size:12.5px;padding:20px 0;">Say hi to ${escHtml(friend.name)}! 👋</div>`);
   } else {
-    msgsEl.innerHTML = msgs.map(m => {
+    patchHtml(msgsEl, msgs.map(m => {
       const mine  = m.fromId === currentUser?.id;
       const likes = (m.likedBy || []).length;
       const quote = m.replyTo
@@ -14064,11 +14195,11 @@ function openChat(friendId, scrollToBottom=true) {
           <div class="msg-bubble ${mine ? 'msg-mine' : 'msg-theirs'}">${escHtml(maskBlockedLanguage(m.text))}${likes ? `<span class="msg-like"><svg class="icon"><use href="#i-heart"/></svg>${likes > 1 ? `<span class="msg-like-n">${likes}</span>` : ''}</span>` : ''}</div>
           <div class="msg-time" style="text-align:${mine ? 'right' : 'left'};">${timeFmt(m.date)}</div>
         </div>`;
-    }).join('');
+    }).join(''));
   }
   _wireMsgGestures(msgsEl);
 
-  if (scrollToBottom) msgsEl.scrollTop = msgsEl.scrollHeight;
+  if (switched || _viewArriving || scrollToBottom === 'force' || (scrollToBottom && atBottom)) msgsEl.scrollTop = msgsEl.scrollHeight;
 
   // Mark as read and refresh sidebar badges. Guarded on actually having
   // unread messages — openChat() is also called passively on every Firestore
@@ -14129,7 +14260,7 @@ function sendMessage() {
   input.value = '';
   // Step 8: messages/{id} is the only copy (no state/global arrayUnion).
   _mirrorWrite('message', () => db.collection('messages').doc(msg.id).set(msg));
-  openChat(_activeChatId);
+  openChat(_activeChatId, 'force');
   renderFriendsView();
 }
 
@@ -14496,7 +14627,7 @@ function renderHistory() {
 
   // Pending entries (shown at top with a yellow PENDING badge)
   const pendingHtml = pending.map(r => `
-    <div class="hist-entry" style="border-color:rgba(255,196,0,0.18);background:rgba(255,196,0,0.03);">
+    <div class="hist-entry" data-key="${r.id}" style="border-color:rgba(255,196,0,0.18);background:rgba(255,196,0,0.03);">
       <div style="font-size:22px;"><svg class="icon icon-hourglass"><use href="#i-hourglass"/></svg></div>
       <div style="flex:1;">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">
@@ -14536,7 +14667,7 @@ function renderHistory() {
     const loser  = byId(game.loserId);
     if (!winner||!loser) return '';
     return `
-      <div class="hist-entry">
+      <div class="hist-entry" data-key="${game.id}">
         <div style="font-size:22px;"><svg class="icon icon-skis"><use href="#i-skis"/></svg></div>
         <div style="flex:1;">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">
@@ -14572,7 +14703,7 @@ function renderHistory() {
       <button onclick="_histPage++;renderHistory()" class="btn btn-ghost btn-sm" ${_histPage>=totalPages-1?'disabled style="opacity:.3;"':''}>Next ›</button>
     </div>` : '';
 
-  list.innerHTML = pendingHtml + confirmedHtml + paginationHtml;
+  patchHtml(list, pendingHtml + confirmedHtml + paginationHtml);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -14672,7 +14803,7 @@ function renderProfileGames(games, id) {
         if (!opp) return '';
         const delta = isWin ? game.winnerDelta : game.loserDelta;
         return `
-          <div onclick="showGameDetail('${game.id}')" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer;border-radius:6px;transition:background .15s;" onmouseenter="this.style.background='rgba(255,255,255,0.04)'" onmouseleave="this.style.background=''">
+          <div data-key="${game.id}" onclick="showGameDetail('${game.id}')" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer;border-radius:6px;transition:background .15s;" onmouseenter="this.style.background='rgba(255,255,255,0.04)'" onmouseleave="this.style.background=''">
             <span class="badge ${isWin?'badge-success':'badge-danger'}">${isWin?'W':'L'}</span>
             <span style="flex:1;font-size:13.5px;font-weight:500;">vs ${pLink(opp.id, opp.name, 'color:var(--text-primary);')}</span>
             ${game.tricks?.length ? `<span style="font-size:11px;color:var(--text-muted);"><svg class="icon icon-skis"><use href="#i-skis"/></svg></span>` : ''}
@@ -14691,7 +14822,7 @@ function renderProfileGames(games, id) {
     </div>` : '';
 
   const el = document.getElementById('profile-game-list');
-  if (el) el.innerHTML = rows + pagination;
+  if (el) patchHtml(el, rows + pagination);
   // stash for pagination buttons
   window._pgGames = games;
   window._pgId = id;
@@ -14702,10 +14833,12 @@ function showProfile(id) {
     showAuthScreen('<svg class="icon icon-user"><use href="#i-user"/></svg> Sign in to view player profiles and stats.');
     return;
   }
-  _profileId = id;
-  _profileGamePage = 0;
   const p = byId(id);
   if (!p) return;
+  // Already showing this rider (e.g. just unblocked them): update in place.
+  const showing = _profileId === id && _modalShowing('profile-modal');
+  _profileId = id;
+  if (!showing) _profileGamePage = 0;
 
   const t = tier(p.rating, p.gamesPlayed);
   const ratedList = sorted().filter(x => isRated(x));
@@ -14746,7 +14879,9 @@ function showProfile(id) {
     ? `<img src="${p.avatarUrl}" class="profile-avatar-img" alt="">`
     : `<div class="profile-avatar-fallback" style="background:${avatarGrad(p.id)}">${initials(p.name)}</div>`;
 
-  document.getElementById('profile-content').innerHTML = `
+  const content = document.getElementById('profile-content');
+  if (!showing) content.innerHTML = '';
+  patchHtml(content, `
     <div style="text-align:center;padding:8px 0 0;">
       <div style="display:flex;justify-content:center;margin-bottom:12px;">${avatarHtml}</div>
       <h2 class="profile-hero-name" style="display:flex;align-items:center;justify-content:center;gap:8px;">${escHtml(p.name)}${rank ? `<span style="font-family:var(--font-display);font-size:13px;font-weight:700;color:var(--ice);border:1px solid var(--ice);border-radius:99px;padding:1px 8px;font-variant-numeric:tabular-nums;">#${rank}</span>` : ''}</h2>
@@ -14906,9 +15041,9 @@ function showProfile(id) {
           ? `<button class="btn btn-ghost btn-sm" onclick="unblockPlayer('${id}')">Unblock</button>`
           : `<button class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="blockPlayer('${id}')">Block</button>`}
       </div>
-    </div>` : ''}`;
+    </div>` : ''}`);
 
-  openModal('profile-modal');
+  if (!showing) openModal('profile-modal');
   renderProfileGames(games, id);
 
   // Render rating history chart into the modal
@@ -15498,7 +15633,7 @@ function renderInvitePicker(query) {
     const msg = _inviteTab === 'friends'
       ? (query ? 'No friends match your search.' : 'No friends to invite — add some first!')
       : (query ? 'No riders match your search.' : 'No other riders to invite yet.');
-    list.innerHTML = `<div style="padding:16px 14px;font-size:13px;color:var(--text-muted);text-align:center;">${msg}</div>`;
+    patchHtml(list, `<div style="padding:16px 14px;font-size:13px;color:var(--text-muted);text-align:center;">${msg}</div>`);
     return;
   }
 
@@ -15516,12 +15651,12 @@ function renderInvitePicker(query) {
       <span style="font-size:16px;color:var(--success);"><svg class="icon icon-check"><use href="#i-check"/></svg></span>
     </div>` : '';
 
-  list.innerHTML = youRow + candidates.map(p => {
+  patchHtml(list, youRow + candidates.map(p => {
     const isFriend  = (currentUser?.friends || []).includes(p.id);
     const isChecked = checked.has(p.id);
     const disabled  = atCap && !isChecked; // can't check more once at cap
     return `
-    <div class="invite-pick-item" style="${disabled ? 'opacity:.45;cursor:not-allowed;' : ''}"
+    <div class="invite-pick-item" data-key="${p.id}" style="${disabled ? 'opacity:.45;cursor:not-allowed;' : ''}"
       onclick="${disabled ? '' : "event.currentTarget.querySelector('input').click();event.stopPropagation();"}">
       <input type="checkbox" value="${p.id}" id="tinv-${p.id}"
         onclick="event.stopPropagation();updateInvitePickerCap()"
@@ -15532,7 +15667,7 @@ function renderInvitePicker(query) {
         <div style="font-size:11px;color:var(--text-muted);">${p.rating ? '#'+ranked(p.id) : 'Unrated'}</div>
       </div>
     </div>`;
-  }).join('');
+  }).join(''));
 }
 
 // ── Start a live game from a tournament match ────────────
@@ -15822,8 +15957,8 @@ function renderTournaments() {
     invCard.style.display = pendingInvites.length ? '' : 'none';
     if (invCount) invCount.textContent = pendingInvites.length;
     if (invList) {
-      invList.innerHTML = pendingInvites.map(t => `
-        <div class="pending-card" style="border-color:rgba(255,62,127,0.2);background:rgba(255,62,127,0.03);">
+      patchHtml(invList, pendingInvites.map(t => `
+        <div class="pending-card" data-key="${t.id}" style="border-color:rgba(255,62,127,0.2);background:rgba(255,62,127,0.03);">
           <div class="pending-card-header">
             <div>
               <div style="font-size:13px;font-weight:700;"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> <strong>${escHtml(t.name)}</strong></div>
@@ -15838,7 +15973,7 @@ function renderTournaments() {
             <button class="btn btn-primary btn-sm" style="flex:1;justify-content:center;" onclick="acceptTourneyInvite('${t.id}')"><svg class="icon icon-check"><use href="#i-check"/></svg> Join</button>
             <button class="btn btn-ghost btn-sm"   style="flex:1;justify-content:center;" onclick="declineTourneyInvite('${t.id}')">Decline</button>
           </div>
-        </div>`).join('');
+        </div>`).join(''));
     }
   }
 
@@ -15859,11 +15994,11 @@ function renderTournaments() {
     return;
   }
   if (empty) empty.style.display = 'none';
-  list.innerHTML = myTourneys.sort((a,b) => b.createdAt - a.createdAt).map(t => {
+  patchHtml(list, myTourneys.sort((a,b) => b.createdAt - a.createdAt).map(t => {
     const status = tourneyStatus(t);
     const participantNames = (t.participants||[]).map(p=>escHtml(p.name)).join(', ');
     return `
-    <div class="tourney-card" onclick="openTourneyDetail('${t.id}')">
+    <div class="tourney-card" data-key="${t.id}" onclick="openTourneyDetail('${t.id}')">
       <div class="tourney-card-hdr">
         <span class="tourney-card-name"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> ${escHtml(t.name)}</span>
         <span class="tourney-badge ${status}">${status === 'setup' ? 'Setup' : status === 'active' ? 'Live' : 'Complete'}</span>
@@ -15877,13 +16012,15 @@ function renderTournaments() {
       </div>
       <div style="margin-top:8px;font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${participantNames}</div>
     </div>`;
-  }).join('');
+  }).join(''));
 }
 
 // ── Open tournament detail modal ─────────────────────────
 function openTourneyDetail(tourneyId) {
   const t = getTourney(tourneyId);
   if (!t) return;
+  // Already on screen (a live update, or a tap inside it): update it in place.
+  const showing = _openTourneyId === tourneyId && _modalShowing('tourney-detail-modal');
   _openTourneyId = tourneyId;
   document.getElementById('tourney-detail-title').innerHTML = '<svg class="icon icon-trophy"><use href="#i-trophy"/></svg> ' + escHtml(t.name);
   const body = document.getElementById('tourney-detail-body');
@@ -15949,6 +16086,7 @@ function openTourneyDetail(tourneyId) {
     </div>`;
   }
 
+  if (showing) { patchHtml(body, html); return; }
   body.innerHTML = html;
   openModal('tourney-detail-modal');
 }
@@ -16390,9 +16528,9 @@ function inboxItems() {
   return { action, waiting };
 }
 
-function _notifRow({ who, text, meta, body = '', actions = '', tone = 'primary' }, i) {
+function _notifRow({ who, text, meta, body = '', actions = '', tone = 'primary' }, i, key) {
   return `
-    <div class="notif-row notif-${tone}" style="--i:${Math.min(i, 12)}">
+    <div class="notif-row notif-${tone}" data-key="${key}" style="--i:${Math.min(i, 12)}">
       <div class="notif-avatar">${who}</div>
       <div class="notif-main">
         <div class="notif-text">${text}</div>
@@ -16405,6 +16543,7 @@ function _notifRow({ who, text, meta, body = '', actions = '', tone = 'primary' 
 
 function _notifHtml(item, i) {
   const r = item.r;
+  const key = `${item.kind}-${r.id}`;
   const when = _ago(item.ts);
   const av = (id, name) => avatarHtml(byId(id) || { id, name }, 'avatar-sm');
   switch (item.kind) {
@@ -16416,7 +16555,7 @@ function _notifHtml(item, i) {
         actions: `
           <button class="btn btn-primary btn-sm" onclick="acceptFriendRequest('${r.fromId}')"><svg class="icon icon-check"><use href="#i-check"/></svg> Accept</button>
           <button class="btn btn-ghost btn-sm" onclick="declineFriendRequest('${r.fromId}')">Decline</button>`
-      }, i);
+      }, i, key);
     case 'live': {
       const isJudge = r.role === 'judge';
       const extras = isJudge ? '' :
@@ -16429,7 +16568,7 @@ function _notifHtml(item, i) {
         actions: `
           <button class="btn ${isJudge ? 'btn-primary' : 'btn-accent'} btn-sm" onclick="acceptLiveInvite('${r.id}')">${isJudge ? 'Accept &amp; judge' : 'Accept &amp; play'}</button>
           <button class="btn btn-ghost btn-sm" onclick="declineLiveInvite('${r.id}')">Decline</button>`
-      }, i);
+      }, i, key);
     }
     case 'challenge': {
       const incoming = r.toId === currentUser.id;
@@ -16455,7 +16594,7 @@ function _notifHtml(item, i) {
         meta: `${plan} · ${when}`,
         body: r.message ? `<div class="notif-quote">"${escHtml(r.message)}"</div>` : '',
         actions
-      }, i);
+      }, i, key);
     }
     case 'tourney':
       return _notifRow({
@@ -16465,7 +16604,7 @@ function _notifHtml(item, i) {
         actions: `
           <button class="btn btn-primary btn-sm" onclick="acceptTourneyInvite('${r.id}');renderConfirmations()">Join</button>
           <button class="btn btn-ghost btn-sm" onclick="declineTourneyInvite('${r.id}');renderConfirmations()">Decline</button>`
-      }, i);
+      }, i, key);
     case 'result': {
       const won = r.winnerId === currentUser.id;
       const myStrikes = byId(currentUser.id)?.logStrikes || 0;
@@ -16488,7 +16627,7 @@ function _notifHtml(item, i) {
         actions: `
           <button class="btn btn-primary btn-sm" onclick="confirmGame('${r.id}')"><svg class="icon icon-check"><use href="#i-check"/></svg> Confirm</button>
           <button class="btn btn-danger btn-sm" onclick="disputeGame('${r.id}')"><svg class="icon icon-bolt"><use href="#i-bolt"/></svg> Dispute</button>`
-      }, i);
+      }, i, key);
     }
     case 'sent': {
       const opp = byId(r.opponentId);
@@ -16498,7 +16637,7 @@ function _notifHtml(item, i) {
         text: `${pLink(r.winnerId, r.winnerName)} <span class="notif-dim">def.</span> ${pLink(r.loserId, r.loserName)}`,
         meta: `Waiting on ${escHtml(opp?.name || 'opponent')} to confirm · ${when}`,
         actions: `<button class="btn btn-ghost btn-sm" onclick="cancelPending('${r.id}')">Cancel</button>`
-      }, i);
+      }, i, key);
     }
   }
   return '';
@@ -16510,20 +16649,19 @@ function renderConfirmations() {
   if (!list) return;
   const { action, waiting } = inboxItems();
   if (!action.length && !waiting.length) {
-    list.innerHTML = `
+    patchHtml(list, `
       <div class="empty" style="padding:40px 0;">
         <div class="empty-glyph"><svg class="icon icon-bell"><use href="#i-bell"/></svg></div>
         <h3>You're all caught up</h3>
         <p>Friend requests, duel invites and results to confirm show up here.</p>
-      </div>`;
+      </div>`);
     return;
   }
   let i = 0;
-  list.innerHTML =
-    action.map(it => _notifHtml(it, i++)).join('') +
+  patchHtml(list, action.map(it => _notifHtml(it, i++)).join('') +
     (waiting.length
       ? `<div class="notif-divider">Waiting on others</div>` + waiting.map(it => _notifHtml(it, i++)).join('')
-      : '');
+      : ''));
 }
 
 function checkNotifications() {
@@ -17331,7 +17469,7 @@ function renderRatingHistory(playerId, container, countEl) {
   // Gradient def id (unique to avoid conflicts)
   const gid = 'rhg_' + playerId.slice(-4);
 
-  container.innerHTML = `
+  const chartHtml = `
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
@@ -17353,6 +17491,10 @@ function renderRatingHistory(playerId, container, countEl) {
       <!-- Dots -->
       ${dots}
     </svg>`;
+  // Same games as what's drawn: leave the chart (and a pinned tooltip) alone.
+  if (container._chartHtml === chartHtml && container.querySelector('svg .rh-dot')) return;
+  container._chartHtml = chartHtml;
+  container.innerHTML = chartHtml;
 
   // Tooltip interaction — hover on desktop, click/tap to pin on mobile
   // Create a fresh tooltip element at high z-index so it works inside modals too
@@ -17441,7 +17583,7 @@ function renderMyProfile() {
   const p = S.players.find(x => x.id === currentUser.id);
   if (!p) return;
   const blockedEl = document.getElementById('prof-blocked-list');
-  if (blockedEl) blockedEl.innerHTML = blockedListHtml();
+  if (blockedEl) patchHtml(blockedEl, blockedListHtml());
   _loadEmailOptIn();
 
   const t    = tier(p.rating, p.gamesPlayed);
@@ -17457,24 +17599,24 @@ function renderMyProfile() {
     const provisional = p.gamesPlayed != null && p.gamesPlayed < RATED_THRESHOLD;
     countUp(document.getElementById('prof-hero-rating'), p.rating, v => fmt(v) + (provisional ? '*' : ''));
   }
-  document.getElementById('prof-hero-tier').innerHTML = t.provisional
+  patchHtml(document.getElementById('prof-hero-tier'), t.provisional
     ? `${tierBadgeHTML(t, `Provisional · ${p.gamesPlayed}/${RATED_THRESHOLD} games`)}`
-    : `${tierBadgeHTML(t, t.label)}`;
-  document.getElementById('prof-hero-rank').innerHTML = rank
+    : `${tierBadgeHTML(t, t.label)}`);
+  patchHtml(document.getElementById('prof-hero-rank'), rank
     ? `<span style="font-family:var(--font-display);font-size:13px;font-weight:700;color:var(--ice);border:1px solid var(--ice);border-radius:99px;padding:1px 8px;font-variant-numeric:tabular-nums;">#${rank}</span>`
-    : '';
-  document.getElementById('prof-hero-metaline').innerHTML = [
+    : '');
+  patchHtml(document.getElementById('prof-hero-metaline'), [
     p.riderType === 'boarder' ? 'Snowboarder' : 'Skier',
     p.homeResort ? escHtml(p.homeResort) : '<span style="opacity:.7;">No home mountain yet</span>',
     p.instagram ? `<a href="https://instagram.com/${encodeURIComponent(p.instagram)}" target="_blank" rel="noopener">@${escHtml(p.instagram)}</a>` : ''
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' · '));
   document.getElementById('prof-hero-bio').textContent    = p.bio || '';
 
   // ── Stats (same six as another rider's profile) ──
   const myGames = S.games.filter(g => g.winnerId === p.id || g.loserId === p.id);
   const myWins  = myGames.filter(g => g.winnerId === p.id).length;
   const streaks = calcStreaks(p.id);
-  document.getElementById('prof-stats').innerHTML = [
+  patchHtml(document.getElementById('prof-stats'), [
     ['Wins', myWins, 'var(--text-primary)'],
     ['Losses', myGames.length - myWins, 'var(--text-primary)'],
     ['Win %', (myGames.length ? Math.round(myWins / myGames.length * 100) : 0) + '%', 'var(--text-primary)'],
@@ -17485,7 +17627,7 @@ function renderMyProfile() {
     <div class="stat-card" style="${i > 2 ? 'border-top:1px solid var(--border);' : ''}${i % 3 === 0 ? 'border-left:none;' : ''}">
       <div class="stat-label">${l}</div>
       <div class="stat-val" style="font-size:20px;color:${c};">${v}</div>
-    </div>`).join('');
+    </div>`).join(''));
   document.getElementById('prof-hero-followers').textContent = followerCount(p.id);
   document.getElementById('prof-hero-following').textContent = followingCount(p.id);
   document.getElementById('prof-hero-friends').textContent   = (p.friends || []).length;
@@ -17493,10 +17635,10 @@ function renderMyProfile() {
   // ── Avatar display ──
   const wrap = document.getElementById('prof-avatar-display');
   if (p.avatarUrl) {
-    wrap.innerHTML = `<img src="${p.avatarUrl}" class="profile-avatar-img" alt="Profile photo">`;
+    patchHtml(wrap, `<img src="${p.avatarUrl}" class="profile-avatar-img" alt="Profile photo">`);
     document.getElementById('prof-pic-clear-btn').style.display = 'inline';
   } else {
-    wrap.innerHTML = `<div class="profile-avatar-fallback" style="background:${avatarGrad(p.id)}">${initials(p.name)}</div>`;
+    patchHtml(wrap, `<div class="profile-avatar-fallback" style="background:${avatarGrad(p.id)}">${initials(p.name)}</div>`);
     document.getElementById('prof-pic-clear-btn').style.display = 'none';
   }
 
@@ -17526,7 +17668,7 @@ function renderMyProfile() {
     emptyEl.style.display = 'block';
   } else {
     emptyEl.style.display = 'none';
-    listEl.innerHTML = games.slice(0, 20).map(game => {
+    patchHtml(listEl, games.slice(0, 20).map(game => {
       const isWin  = game.winnerId === p.id;
       const oppId  = isWin ? game.loserId : game.winnerId;
       const opp    = byId(oppId);
@@ -17535,7 +17677,7 @@ function renderMyProfile() {
       const before = isWin ? game.player1StartRating : game.player2StartRating;
       const after  = isWin ? game.player1EndRating   : game.player2EndRating;
       return `
-        <div class="profile-game-row">
+        <div class="profile-game-row" data-key="${game.id}">
           <span class="badge ${isWin ? 'badge-success' : 'badge-danger'}" style="min-width:26px;text-align:center;">${isWin ? 'W' : 'L'}</span>
           <div style="flex:1;min-width:0;">
             <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">vs ${pLink(oppId, opp.name)}</div>
@@ -17546,7 +17688,7 @@ function renderMyProfile() {
             <div style="font-size:11px;color:var(--text-muted);">${dateFmt(game.date)}</div>
           </div>
         </div>`;
-    }).join('');
+    }).join(''));
   }
 
   // ── Full game history (all games, shown in profile) ──
@@ -17668,7 +17810,7 @@ function updateSidebarAvatar() {
   if (!wrap || !currentUser) return;
   const p = S.players?.find(x => x.id === currentUser.id);
   if (p?.avatarUrl) {
-    wrap.outerHTML = `<img id="sb-avatar" src="${p.avatarUrl}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">`;
+    if (wrap.getAttribute('src') !== p.avatarUrl) wrap.outerHTML = `<img id="sb-avatar" src="${p.avatarUrl}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">`;
   } else {
     // Ensure it's a div (in case it was previously an img)
     const el = document.getElementById('sb-avatar');
@@ -17695,6 +17837,8 @@ function _deskAccount() {
   if (!currentUser) return;
   const p = S.players?.find(x => x.id === currentUser.id);
   const av = document.getElementById('desk-avatar');
+  document.getElementById('desk-name').textContent = currentUser.name || '';
+  if (p?.avatarUrl && av.firstElementChild?.getAttribute('src') === p.avatarUrl) return;
   av.textContent = '';
   if (p?.avatarUrl) {
     const img = document.createElement('img');
@@ -17705,7 +17849,6 @@ function _deskAccount() {
     av.textContent = initials(currentUser.name);
     av.style.background = avatarGrad(currentUser.id);
   }
-  document.getElementById('desk-name').textContent = currentUser.name || '';
 }
 
 // ── Desktop landing ──
@@ -18803,7 +18946,7 @@ async function adminWipeEverything() {
     <input id="comment-input" type="text" placeholder="Add a comment…" maxlength="280"
       style="flex:1;background:var(--bg-elevated);border:1px solid var(--border);border-radius:99px;padding:9px 16px;font-size:16px;color:var(--text-primary);outline:none;font-family:inherit;"
       onkeydown="if(event.key==='Enter')postComment()">
-    <button onclick="postComment()" style="background:var(--ice);color:#14171b;border:none;border-radius:99px;padding:9px 18px;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0;">Post</button>
+    <button onmousedown="event.preventDefault()" onclick="postComment()" style="background:var(--ice);color:#14171b;border:none;border-radius:99px;padding:9px 18px;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0;">Post</button>
   </div>
 </div>
 </body>
