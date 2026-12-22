@@ -6893,12 +6893,104 @@ async function submitChangePassword() {
   }
 }
 
+// ── Apple token revocation (App Review 5.1.1(v)) ───────────────────────
+// Deleting an account made with Sign in with Apple must also revoke Apple's
+// token. Nothing stores that token, so the rider confirms with Apple once more
+// and the fresh code/token is revoked before anything is deleted.
+function _hasAppleSignIn(fbUser) {
+  return !!fbUser && (fbUser.providerData || []).some(p => p && p.providerId === 'apple.com');
+}
+
+function _withTimeout(promise, ms, what) {
+  let t;
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${what} timed out`)), ms); })
+  ]).finally(() => clearTimeout(t));
+}
+
+// Native: the SDK's revokeToken needs a *native* Firebase user (without one its
+// callback never fires), and skipNativeAuth means there isn't one. So sign in
+// natively just for this call, then drop that native session again.
+async function _revokeAppleNative(uid) {
+  const FA = Capacitor.Plugins.FirebaseAuthentication;
+  const res = await FA.signInWithApple({ skipNativeAuth: false });
+  try {
+    if (res.user?.uid !== uid) {
+      // A different Apple Account: don't leave behind the empty user it just made.
+      if (res.additionalUserInfo?.isNewUser) await FA.deleteUser().catch(() => {});
+      throw Object.assign(new Error('Different Apple Account'), { code: 'auth/user-mismatch' });
+    }
+    const code = res.credential?.authorizationCode;
+    if (!code) throw new Error('No Apple authorization code');
+    await _withTimeout(FA.revokeAccessToken({ token: code }), 10000, 'Apple revoke');
+  } finally {
+    await FA.signOut().catch(() => {});
+  }
+}
+
+// Web: the 9.x SDK has no revokeAccessToken, so call the endpoint newer SDKs
+// use. The popup must open straight from the tap: no await before it.
+async function _revokeAppleWeb(fbUser) {
+  const res = await fbUser.reauthenticateWithPopup(new firebase.auth.OAuthProvider('apple.com'));
+  const token = res.credential?.accessToken;
+  if (!token) throw new Error('No Apple access token');
+  const idToken = await fbUser.getIdToken();
+  const r = await _withTimeout(fetch(
+    `https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${encodeURIComponent(firebase.app().options.apiKey)}`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId: 'apple.com', tokenType: 'ACCESS_TOKEN', token, idToken }) }
+  ), 10000, 'Apple revoke');
+  if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message || `HTTP ${r.status}`);
+}
+
+// 'revoked' → delete. 'failed' → delete anyway (a rider must always be able to
+// leave) and say how to unlink by hand. 'stop' → keep the account; toast shown.
+async function _revokeAppleForDelete(fbUser) {
+  try {
+    if (_appPlatform !== 'web') await _revokeAppleNative(fbUser.uid);
+    else await _revokeAppleWeb(fbUser);
+    return 'revoked';
+  } catch (e) {
+    const code = String(e.code || '');
+    const stop = m => { toast(m, 'err'); return 'stop'; };
+    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(code) ||
+        (_appPlatform !== 'web' && !code.startsWith('auth/') && /cancel|1001/i.test(e.message || '')))
+      return stop('Account not deleted. Confirm with Apple to finish.');
+    if (code === 'auth/user-mismatch')
+      return stop("That's a different Apple Account. Use the one you signed up with.");
+    if (code === 'auth/popup-blocked')
+      return stop('Your browser blocked the Apple window. Allow pop-ups for this site and try again.');
+    if (code === 'auth/network-request-failed')
+      return stop('Connection error. Your account was not deleted.');
+    console.warn('Apple token revoke failed:', code || e.message);
+    if (window.Sentry) Sentry.captureMessage(`Apple token revoke failed: ${code || e.message}`);
+    return 'failed';
+  }
+}
+
+let _deletingAccount = false;
 function deleteAccount() {
-  if (!currentUser) return;
+  if (!currentUser || _deletingAccount) return;
+  const viaApple = _hasAppleSignIn(_fbAuth?.currentUser);
   confirm_(
     'Delete account?',
-    `This will permanently remove your profile, stats, and account for "${currentUser.name}". Your game results will remain in the history. This cannot be undone.`,
-    () => {
+    `This will permanently remove your profile, stats, and account for "${currentUser.name}". Your game results will remain in the history. This cannot be undone.` +
+      (viaApple ? " You'll confirm with Apple first." : ''),
+    async () => {
+      if (_deletingAccount) return;
+      let appleLeft = false;
+      if (viaApple) {
+        const fbUser = _fbAuth?.currentUser;
+        if (!fbUser) return;
+        _deletingAccount = true;
+        let outcome;
+        try { outcome = await _revokeAppleForDelete(fbUser); }
+        finally { _deletingAccount = false; }
+        // Signed out or switched account while Apple's window was open.
+        if (outcome === 'stop' || !currentUser || _fbAuth.currentUser?.uid !== fbUser.uid) return;
+        appleLeft = outcome === 'failed';
+      }
       // The private block list goes with the account (best effort, while still signed in).
       if (db && _fbAuth?.currentUser) db.collection('blocks').doc(currentUser.id).delete().catch(() => {});
       // Remove from players list
@@ -6934,7 +7026,9 @@ function deleteAccount() {
       load();
       _setFabVisible(false);
       nav('leaderboard');
-      toast('Account deleted.', 'ok');
+      toast(appleLeft
+        ? 'Account deleted. To unlink Apple too, remove Slope Battles from Sign in with Apple in your Apple Account settings.'
+        : 'Account deleted.', 'ok');
     }
   );
 }
