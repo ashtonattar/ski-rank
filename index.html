@@ -8522,7 +8522,7 @@ function calcRatings(winner, loser, score='', handicap=null) {
 
 function fmt(raw) { return (raw / 100).toFixed(2); }
 // Rating change on the same scale as fmt(): raw 12 → "+0.12".
-function fmtDelta(raw, neg = raw < 0) { return `${neg ? '−' : '+'}${fmt(Math.abs(raw))}`; }
+function fmtDelta(raw, neg = raw < 0) { return !Number.isFinite(raw) ? '—' : `${neg ? '−' : '+'}${fmt(Math.abs(raw))}`; }
 
 // Animates a number counting up into a hero stat element. `format` receives the
 // rounded in-flight value each frame and returns the string to render.
@@ -10715,7 +10715,7 @@ function renderWeeklyLeaderboard() {
       </td>
       <td>
         <span class="${r.delta >= 0 ? 'rc-pos' : 'rc-neg'}" style="font-family:var(--font-display);font-weight:700;font-size:15px;">
-          ${r.delta >= 0 ? '+' : ''}${r.delta}
+          ${fmtDelta(r.delta)}
         </span>
       </td>
       <td class="td-win">${r.wins}</td>
@@ -10862,7 +10862,7 @@ function renderLeaderboard() {
           ${isUnrated
             ? `<span style="color:var(--text-muted);font-size:12px;font-style:italic;">No games yet</span>`
             : delta!==null
-              ? `<span class="${delta>=0?'rc-pos':'rc-neg'}" style="font-size:12.5px;">${delta>=0?'▲ +':'▼ '}${Math.abs(delta)}</span>`
+              ? `<span class="${delta>=0?'rc-pos':'rc-neg'}" style="font-size:12.5px;white-space:nowrap;">${fmtDelta(delta)}</span>`
               : '<span style="color:var(--text-muted);font-size:12px;">—</span>'}
         </td>
       </tr>`;
@@ -11135,13 +11135,13 @@ function refreshRatingPreview() {
           <div style="font-size:11px;color:var(--success);font-weight:700;">WINNER</div>
           <div style="font-weight:800;font-size:14px;margin:4px 0;">${pLink(winner.id, winner.name)}</div>
           <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:4px;">had ${winPct}% win chance</div>
-          <div class="rc-pos">${winner.rating == null ? `Unrated → ${fmt(c.winnerNew)}` : `${fmt(winner.rating)} → ${fmt(c.winnerNew)}`} (+${c.winnerDelta})</div>
+          <div class="rc-pos">${winner.rating == null ? `Unrated → ${fmt(c.winnerNew)}` : `${fmt(winner.rating)} → ${fmt(c.winnerNew)}`} (${fmtDelta(c.winnerDelta)})</div>
         </div>
         <div style="flex:1;text-align:center;padding:10px;background:rgba(239,68,68,.06);border-radius:8px;border:1px solid rgba(239,68,68,.15);">
           <div style="font-size:11px;color:var(--danger);font-weight:700;">LOSER</div>
           <div style="font-weight:800;font-size:14px;margin:4px 0;">${pLink(loser.id, loser.name)}</div>
           <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:4px;">had ${100-winPct}% win chance</div>
-          <div class="rc-neg">${loser.rating == null ? `Unrated → ${fmt(c.loserNew)}` : `${fmt(loser.rating)} → ${fmt(c.loserNew)}`} (${c.loserDelta})</div>
+          <div class="rc-neg">${loser.rating == null ? `Unrated → ${fmt(c.loserNew)}` : `${fmt(loser.rating)} → ${fmt(c.loserNew)}`} (${fmtDelta(c.loserDelta)})</div>
         </div>
       </div>
     </div>`;
@@ -11396,7 +11396,7 @@ function refreshHandicapPreview() {
   const { letters, diff, hcap, higherId } = calcHandicap(p1Id, p2Id);
   if (hcap === 0) {
     box.style.display = 'block';
-    box.innerHTML = `<span style="color:var(--text-muted);">Ratings within 150 pts — no handicap needed for this matchup.</span>`;
+    box.innerHTML = `<span style="color:var(--text-muted);">Ratings within 1.50 — no handicap needed for this matchup.</span>`;
     return;
   }
   const highP = byId(higherId), lowId = higherId === p1Id ? p2Id : p1Id, lowP = byId(lowId);
@@ -13053,7 +13053,7 @@ function renderExplore() {
               ${pLink(loser.id, loser.name, 'color:rgba(255,255,255,0.85);')}
             </div>
             <div class="reel-meta">
-              <span class="reel-chip win">+${item.winnerDelta} pts</span>
+              <span class="reel-chip win">${fmtDelta(item.winnerDelta)}</span>
               ${item.score ? `<span class="reel-chip ice"><svg class="icon icon-skier"><use href="#i-skier"/></svg> ${escHtml(item.score)}</span>` : ''}
               ${tricks     ? `<span class="reel-chip"><svg class="icon icon-skis"><use href="#i-skis"/></svg> ${escHtml(tricks)}</span>` : ''}
               ${item.resort ? `<span class="reel-chip"><svg class="icon icon-mountain"><use href="#i-mountain"/></svg> ${escHtml(item.resort)}</span>` : (winner.homeResort ? `<span class="reel-chip"><svg class="icon icon-mountain"><use href="#i-mountain"/></svg> ${escHtml(winner.homeResort)}</span>` : '')}
@@ -13531,7 +13531,7 @@ function _widgetNextTier(me) {
   if (i === -1) return { progress: 1, nextTier: null, nextText: 'Top tier' };
   const lo = cuts[i - 1][0], hi = cuts[i][0];
   return { progress: (me.rating - lo) / (hi - lo), nextTier: cuts[i][1],
-           nextText: `${Math.ceil(hi - me.rating)} pts to` };
+           nextText: `${fmt(Math.ceil(hi - me.rating))} to` };
 }
 
 // Letters come from the score string, "winner — loser" (e.g. "SK — SKI", "0 — SKI").
@@ -15111,13 +15111,13 @@ function renderHistory() {
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">
             <span class="badge badge-success">W</span>
             <span style="font-weight:700;cursor:pointer;" onclick="showProfile('${winner.id}')">${escHtml(winner.name)}</span>
-            <span class="rc-pos" style="font-size:12px;">+${game.winnerDelta}</span>
+            <span class="rc-pos" style="font-size:12px;">${fmtDelta(game.winnerDelta)}</span>
             <span style="font-size:11px;color:var(--text-muted);">${fmt(game.player1StartRating)} → ${fmt(game.player1EndRating)}</span>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="badge badge-danger">L</span>
             <span style="font-weight:600;color:var(--text-secondary);cursor:pointer;" onclick="showProfile('${loser.id}')">${escHtml(loser.name)}</span>
-            <span class="rc-neg" style="font-size:12px;">${game.loserDelta}</span>
+            <span class="rc-neg" style="font-size:12px;">${fmtDelta(game.loserDelta)}</span>
             <span style="font-size:11px;color:var(--text-muted);">${fmt(game.player2StartRating)} → ${fmt(game.player2EndRating)}</span>
           </div>
           ${game.resort ? `<div style="font-size:11.5px;color:var(--ice);margin-top:5px;"><svg class="icon icon-mountain"><use href="#i-mountain"/></svg> ${escHtml(game.resort)}</div>` : ''}
@@ -15164,7 +15164,7 @@ function showGameDetail(gameId) {
         <div style="font-weight:700;font-size:14px;cursor:pointer;" onclick="closeModal('game-detail-modal');showProfile('${winner.id}')">${escHtml(winner.name)}</div>
         <span class="badge badge-success" style="margin-top:4px;">WIN</span>
         <div style="margin-top:6px;">
-          <span class="rc-pos" style="font-family:var(--font-display);font-weight:700;font-size:21px;">+${game.winnerDelta}</span>
+          <span class="rc-pos" style="font-family:var(--font-display);font-weight:700;font-size:21px;">${fmtDelta(game.winnerDelta)}</span>
         </div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${fmt2(game.player1StartRating)} → <span style="color:var(--primary);">${fmt2(game.player1EndRating)}</span></div>
       </div>
@@ -15174,7 +15174,7 @@ function showGameDetail(gameId) {
         <div style="font-weight:700;font-size:14px;cursor:pointer;" onclick="closeModal('game-detail-modal');showProfile('${loser.id}')">${escHtml(loser.name)}</div>
         <span class="badge badge-danger" style="margin-top:4px;">LOSS</span>
         <div style="margin-top:6px;">
-          <span class="rc-neg" style="font-family:var(--font-display);font-weight:700;font-size:21px;">${game.loserDelta}</span>
+          <span class="rc-neg" style="font-family:var(--font-display);font-weight:700;font-size:21px;">${fmtDelta(game.loserDelta)}</span>
         </div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${fmt2(game.player2StartRating)} → <span style="color:var(--text-secondary);">${fmt2(game.player2EndRating)}</span></div>
       </div>
@@ -15246,7 +15246,7 @@ function renderProfileGames(games, id) {
             <span style="flex:1;font-size:13.5px;font-weight:500;">vs ${pLink(opp.id, opp.name, 'color:var(--text-primary);')}</span>
             ${game.tricks?.length ? `<span style="font-size:11px;color:var(--text-muted);"><svg class="icon icon-skis"><use href="#i-skis"/></svg></span>` : ''}
             ${game.clipUrl ? `<span style="font-size:11px;color:var(--text-muted);"><svg class="icon icon-clapper"><use href="#i-clapper"/></svg></span>` : ''}
-            <span class="${delta>=0?'rc-pos':'rc-neg'}" style="font-size:12.5px;">${delta>=0?'+':''}${delta}</span>
+            <span class="${delta>=0?'rc-pos':'rc-neg'}" style="font-size:12.5px;">${fmtDelta(delta)}</span>
             <span style="font-size:11.5px;color:var(--text-muted);">${dateFmt(game.date)}</span>
             <span style="color:var(--text-muted);font-size:12px;">›</span>
           </div>`;
@@ -17948,11 +17948,10 @@ function renderRatingHistory(playerId, container, countEl) {
   const positionTooltip = (pt, anchorEl) => {
     const d = new Date(pt.date);
     const dateStr = `${d.toLocaleString('default',{month:'short'})} ${d.getDate()}, ${d.getFullYear()}`;
-    const sign = pt.delta >= 0 ? '+' : '';
     tooltip.innerHTML = `
       <div style="font-weight:700;font-size:13px;margin-bottom:3px;">${fmt(pt.rating)}</div>
       <div style="color:${pt.isWin ? '#3ddc97' : '#ff5a5f'};font-size:11px;font-weight:600;">${pt.isWin ? '<svg class="icon icon-check"><use href="#i-check"/></svg> Win' : '<svg class="icon icon-close"><use href="#i-close"/></svg> Loss'} vs ${pt.oppName}</div>
-      <div style="color:rgba(255,255,255,0.45);font-size:11px;margin-top:2px;">${sign}${pt.delta} pts · ${dateStr}</div>`;
+      <div style="color:rgba(255,255,255,0.45);font-size:11px;margin-top:2px;">${fmtDelta(pt.delta)} · ${dateStr}</div>`;
     // Position relative to the dot element so it works on mobile without needing clientX/Y
     const rect = anchorEl.getBoundingClientRect();
     // Measure tooltip size after setting content so we can position above the dot
@@ -18122,7 +18121,7 @@ function renderMyProfile() {
             <div style="font-size:11px;color:var(--text-muted);">${fmt(before)} → ${fmt(after)}</div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
-            <div class="${delta >= 0 ? 'rc-pos' : 'rc-neg'}" style="font-size:13px;">${delta >= 0 ? '+' : ''}${delta}</div>
+            <div class="${delta >= 0 ? 'rc-pos' : 'rc-neg'}" style="font-size:13px;">${fmtDelta(delta)}</div>
             <div style="font-size:11px;color:var(--text-muted);">${dateFmt(game.date)}</div>
           </div>
         </div>`;
@@ -18965,7 +18964,7 @@ function renderAdminGames(panel) {
               <td style="color:var(--success);font-weight:600;">${w?.name||g.winnerId}</td>
               <td style="color:var(--danger);">${l?.name||g.loserId}</td>
               <td style="color:var(--text-muted);font-size:12px;">${g.resort||'—'}</td>
-              <td style="color:var(--primary);">+${g.winnerDelta}</td>
+              <td style="color:var(--primary);">${fmtDelta(g.winnerDelta)}</td>
               <td><button class="btn btn-danger btn-sm" onclick="adminDeleteGame('${g.id}')">Delete</button></td>
             </tr>`;
           }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">No games yet</td></tr>'}
