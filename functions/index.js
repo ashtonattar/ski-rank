@@ -24,6 +24,7 @@ const { cancelPendingResultHandler } = require('./lib/cancelPendingResult');
 const { acceptFriendRequestHandler, removeFriendHandler } = require('./lib/friends');
 const { deletePlayerHandler } = require('./lib/deletePlayer');
 const { signClipUploadHandler } = require('./lib/signClipUpload');
+const { sendPasswordResetHandler } = require('./lib/passwordReset');
 const { sendApns } = require('./lib/apns');
 const { registerPushTokenHandler, pushToPlayer } = require('./lib/push');
 const notify = require('./lib/notify');
@@ -54,6 +55,11 @@ exports.signClipUpload = onCall({ secrets: [CLOUDINARY_API_KEY, CLOUDINARY_API_S
     apiSecret: CLOUDINARY_API_SECRET.value(),
     now: Date.now()
   }));
+
+// Branded password reset email via Resend. Callable while signed out.
+const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
+exports.sendPasswordReset = onCall({ secrets: [RESEND_API_KEY] }, (request) =>
+  sendPasswordResetHandler(db, request, { auth: getAuth(), apiKey: RESEND_API_KEY.value().trim() }));
 
 // ── iOS push notifications + Live Activities ─────────────────────────────
 // APNs token auth: the .p8 key's contents, its Key ID, and the Team ID.

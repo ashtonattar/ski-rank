@@ -583,6 +583,7 @@ Earlier waves of work (see `git log` for full history) covered: judge invite/wai
 - Never call `nav()` to show new data; use `_refreshView()`. In a renderer that can run while its view is showing, use `patchHtml(el, html)` with `data-key` on list rows, not `innerHTML`. Plain `innerHTML` there looks like the page reloading.
 - No automated test suite — verify changes by running the local server and manually testing in-browser (multiple tabs/incognito to simulate player vs. judge). The Firebase project (`skirank-b3b70`) is the real production backend — there is no staging environment, so manual multi-tab testing writes to real data.
 - Live-game bugs are almost always Firestore snapshot race conditions (stale reads clobbering fresh local state) — check `_firestoreUnsub`/`_liveGameUnsub` and their `onSnapshot` handlers first.
+- Password reset emails come from our own `sendPasswordReset` callable (`functions/lib/passwordReset.js`, Resend, secret `RESEND_API_KEY`), because Google locks template edits on this project. The client falls back to Firebase's plain email if it fails. Edit the email's design in `buildEmail()`, then deploy that function.
 - Because it's one giant file, search by function name (e.g. `grep -n "function renderX"`) rather than assuming a modular file layout.
 
 ## How to Run

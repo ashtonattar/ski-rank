@@ -7206,6 +7206,20 @@ function hideForgotPassword() {
   switchAuthTab('login');
 }
 
+// Branded email from our own sendPasswordReset function; if that can't send
+// (not deployed, Resend down, daily cap), Firebase's plain email goes instead.
+async function _requestPasswordReset(email) {
+  try {
+    if (!_fns) throw new Error('functions unavailable');
+    await _fns.httpsCallable('sendPasswordReset', { timeout: 15000 })({ email });
+  } catch (e) {
+    const limit = e?.details?.limit;
+    if (limit === 'email' || limit === 'ip') throw Object.assign(new Error('reset limit'), { code: 'reset-limit' });
+    if (_fnErrCode(e) !== 'invalid-argument') _reportError(e, 'password-reset');
+    await _fbAuth.sendPasswordResetEmail(email);
+  }
+}
+
 async function sendPasswordReset() {
   const email = document.getElementById('fp-email').value.trim().toLowerCase();
   const msgEl = document.getElementById('fp-message');
@@ -7223,10 +7237,14 @@ async function sendPasswordReset() {
   const btn = document.getElementById('fp-send-btn');
   btn.disabled = true; btn.textContent = 'Sending…';
   try {
-    await _fbAuth.sendPasswordResetEmail(email);
+    await _requestPasswordReset(email);
   } catch (e) {
     // Don't reveal whether an account exists for this email — show the
     // same success message for user-not-found as for a real send.
+    if (e.code === 'reset-limit') {
+      btn.disabled = false; btn.textContent = 'Send Reset Link';
+      return showMsg('Too many reset requests. Check your inbox and spam folder, or try again in an hour.', false);
+    }
     if (e.code !== 'auth/user-not-found' && e.code !== 'auth/invalid-email') {
       btn.disabled = false; btn.textContent = 'Send Reset Link';
       return showMsg('Something went wrong. Please try again.', false);
