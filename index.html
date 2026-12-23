@@ -2529,9 +2529,54 @@
     #chat-reply-bar .reply-text { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     #chat-reply-bar strong { color:var(--ice); }
     #chat-reply-bar button { background:none; border:none; color:var(--text-muted); cursor:pointer; padding:4px; display:flex; }
-    @media(max-width:700px) {
-      .friends-layout { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+    .friend-row .fr-name { display:flex; align-items:baseline; gap:8px; font-size:13px; font-weight:600; }
+    .friend-row.unread .fr-name { font-weight:800; }
+    .fr-name > span:first-child { flex:1; min-width:0; }
+    .fr-name > span:first-child, .fr-preview { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .fr-when { display:none; flex:none; font-size:11px; font-weight:500; color:var(--text-muted); }
+    .fr-preview { font-size:11px; color:var(--text-muted); }
+    .chat-back { display:none; }
+
+    /* ── Phone chat (iMessage style) ──
+       .chat-phone (set by _chatSyncLayout): everything but the desktop web layout.
+       The tab is just the conversation list; tapping one opens it over the whole
+       screen (.chat-full), tab bar included. */
+    html.chat-phone .friends-layout { display:block; height:auto; min-height:0; }
+    html.chat-phone .friends-sidebar { padding:16px 12px 8px; }
+    html.chat-phone .friends-sidebar .sec-label { padding:0 4px; }
+    html.chat-phone .friend-pill { display:none; }
+    html.chat-phone .friend-row { gap:12px; padding:12px 4px; border-radius:0; -webkit-tap-highlight-color:transparent; }
+    html.chat-phone .friend-row + .friend-row { border-top:1px solid var(--border); }
+    html.chat-phone .friend-row.active { background:none; box-shadow:none; }
+    html.chat-phone .friend-row .fr-name { font-size:15.5px; }
+    html.chat-phone .friend-row .fr-when { display:block; font-size:12px; }
+    html.chat-phone .friend-row .fr-preview { font-size:13.5px; margin-top:2px; }
+    html.chat-phone .friend-row.unread .fr-preview { color:var(--text-primary); }
+    html.chat-phone #friends-chat-panel { display:none; }
+    /* .main's own stacking context would hold the chat under the top and tab bars */
+    html.chat-phone.chat-full .main { z-index:auto; }
+    html.chat-phone.chat-full #friends-chat-panel {
+      --chat-side:max(14px, calc((100vw - 640px) / 2));
+      display:flex; position:fixed; inset:0; z-index:101; background:var(--bg-base);
+      border:none; border-radius:0; box-shadow:none;
+      padding:env(safe-area-inset-top) var(--chat-side) calc(10px + env(safe-area-inset-bottom));
     }
+    html.chat-phone #chat-header {
+      margin:0 calc(var(--chat-side) * -1) !important; gap:10px !important;
+      padding:8px var(--chat-side) 10px calc(var(--chat-side) - 10px) !important;
+    }
+    html.chat-phone .chat-back {
+      display:flex; align-items:center; justify-content:center; width:44px; height:44px; margin-right:-6px;
+      background:none; border:none; color:var(--ice); font-size:22px; cursor:pointer; flex-shrink:0;
+      -webkit-tap-highlight-color:transparent;
+    }
+    html.chat-phone #chat-messages {
+      min-height:0; margin:0 calc(var(--chat-side) * -1); padding:14px var(--chat-side) 6px !important;
+      overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+    }
+    html.chat-phone .msg-bubble { font-size:16px; line-height:1.4; max-width:78%; }
+    html.chat-phone #chat-input { border-radius:999px; padding-left:16px; min-width:0; }
+    html.chat-phone #chat-input + .btn { border-radius:999px; }
 
     /* SKI letter toggle buttons */
     .ski-letter-btn {
@@ -3395,6 +3440,10 @@
       position:fixed; z-index:101; top:var(--vv-top); left:0; right:0; height:var(--vvh);
       max-width:480px; margin:0 auto; border:none; border-radius:0; box-shadow:none;
       padding:calc(12px + env(safe-area-inset-top)) 14px 10px;
+    }
+    html.chat-phone.chat-full.kb-chat #friends-chat-panel {
+      inset:var(--vv-top) 0 auto; height:var(--vvh); max-width:none; margin:0;
+      padding:env(safe-area-inset-top) var(--chat-side) 10px;
     }
 
   </style>
@@ -9605,6 +9654,9 @@ function nav(view, _force) {
   // Already on this page (tapped its own tab, or code re-routing here): refresh
   // it where it stands instead of replaying the page switch.
   const same = view === _activeSection && document.getElementById(`view-${view}`).classList.contains('active');
+  // Leaving Friends closes a full-screen chat, so the tab comes back as the list
+  // and new messages aren't marked read behind another page.
+  if (view !== 'friends' && _activeChatId && _chatPhone()) openChat(null);
   // Save scroll position of the current view before switching
   if (_activeSection) _viewScroll[_activeSection] = _pageScrollY() || 0;
   _activeSection = view;
@@ -14649,7 +14701,10 @@ function buildExploreFeed() {
 
 function renderFriendsView() {
   const me = S.players.find(p => p.id === currentUser?.id);
-  const friends = (me?.friends || []).filter(id => !isBlocked(id)).map(id => byId(id)).filter(Boolean);
+  const lastAt = f => getConvo(f.id).reduce((t, m) => Math.max(t, m.date), 0);
+  // Newest conversation first; friends you haven't messaged keep their order.
+  const friends = (me?.friends || []).filter(id => !isBlocked(id)).map(id => byId(id)).filter(Boolean)
+    .map(f => [lastAt(f), f]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
 
   const listEl  = document.getElementById('friends-list-items');
   const emptyEl = document.getElementById('friends-list-empty');
@@ -14671,14 +14726,14 @@ function renderFriendsView() {
     const preview = like && like.likedAt > last.date
       ? escHtml(`Liked "${like.text.slice(0, 20)}${like.text.length > 20 ? '…' : ''}"`)
       : last
-      ? escHtml((last.fromId === currentUser.id ? 'You: ' : '') + last.text.slice(0, 28) + (last.text.length > 28 ? '…' : ''))
+      ? escHtml((last.fromId === currentUser.id ? 'You: ' : '') + last.text.slice(0, 80))
       : 'No messages yet';
     return `
-      <div class="friend-row ${_activeChatId === f.id ? 'active' : ''}" data-key="${f.id}" onclick="openChat('${f.id}')">
-        ${avatarHtml(f, 'avatar-sm')}
+      <div class="friend-row ${_activeChatId === f.id ? 'active' : ''} ${unread ? 'unread' : ''}" data-key="${f.id}" onclick="openChat('${f.id}')">
+        ${avatarHtml(f, _chatPhone() ? 'avatar-md' : 'avatar-sm')}
         <div style="flex:1;min-width:0;">
-          <div style="font-size:13px;font-weight:${unread ? '800' : '600'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(f.name)}</div>
-          <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${preview}</div>
+          <div class="fr-name"><span>${escHtml(f.name)}</span>${last ? `<span class="fr-when">${_chatWhen(last.date)}</span>` : ''}</div>
+          <div class="fr-preview">${preview}</div>
         </div>
         ${unread ? `<span class="friend-unread">${unread}</span>` : ''}
       </div>`;
@@ -14688,10 +14743,119 @@ function renderFriendsView() {
   if (_activeChatId) openChat(_activeChatId, false);
 }
 
+// ── Phone chat: a conversation covers the whole screen, like iMessage ──
+const _chatDrafts = {}; // friendId -> unsent text
+const _chatWide = window.matchMedia('(min-width:1024px)');
+let _chatHist = false;    // our history entry is on top, so Back closes the chat
+let _chatClosing = false;
+function _chatPhone() { return !_chatWide.matches || document.documentElement.classList.contains('is-native'); }
+
+// "8:41 PM" today, then "Yesterday", a weekday, or a date
+function _chatWhen(ts) {
+  const d = new Date(ts), midnight = new Date().setHours(0, 0, 0, 0);
+  if (ts >= midnight) return d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+  const days = Math.ceil((midnight - ts) / 864e5);
+  if (days <= 1) return 'Yesterday';
+  return d.toLocaleDateString([], days < 7 ? { weekday:'short' } : { month:'short', day:'numeric' });
+}
+
+function _chatFull(on, animate) {
+  const root = document.documentElement, panel = document.getElementById('friends-chat-panel');
+  if (on === root.classList.contains('chat-full')) return;
+  root.classList.toggle('chat-full', on);
+  _chatClosing = false;
+  panel.style.transform = '';
+  if (on) {
+    // Browser Back (Android button, Safari edge swipe) closes the chat instead of
+    // leaving the app.
+    if (!_chatHist) {
+      history.scrollRestoration = 'manual';
+      history.pushState({ chat:1 }, '');
+      _chatHist = true;
+    }
+    _lockPage('chat');
+    if (animate && MO) MO.animate(panel, { transform:['translateX(100%)', 'translateX(0%)'] }, SPRING_UI).then(() => { if (!_chatClosing) _moClear(panel); });
+  } else {
+    document.getElementById('chat-input').blur();
+    _unlockPage('chat');
+    if (_chatHist) { _chatHist = false; history.back(); }
+  }
+}
+
+// Back to the conversation list. `from` is where a swipe let go, in px.
+function closeChat(animate = true, from = 0) {
+  if (_chatClosing) return;
+  const id = _activeChatId, panel = document.getElementById('friends-chat-panel');
+  const done = () => { if (_activeChatId === id) { openChat(null); renderFriendsView(); } };
+  document.getElementById('chat-input').blur();
+  if (!animate || !MO || !document.documentElement.classList.contains('chat-full')) { done(); return; }
+  _chatClosing = true;
+  MO.animate(panel, { transform:[`translateX(${from}px)`, `translateX(${window.innerWidth}px)`] }, { duration:0.22, ease:[0.32, 0.72, 0, 1] }).then(done);
+}
+
+window.addEventListener('popstate', () => {
+  if (!_chatHist) return;
+  _chatHist = false;
+  // iOS Safari already animated its own swipe back
+  closeChat(!/iP(hone|ad|od)/.test(navigator.userAgent));
+});
+
+// Crossing the desktop breakpoint (rotating a tablet, resizing a window)
+function _chatSyncLayout() {
+  const phone = _chatPhone();
+  document.documentElement.classList.toggle('chat-phone', phone);
+  _chatFull(phone && !!_activeChatId);
+}
+_chatWide.addEventListener('change', () => { _chatSyncLayout(); if (_activeSection === 'friends') renderFriendsView(); });
+_chatSyncLayout();
+
+// Swipe from the left edge to go back. Only the iOS app needs it: browsers have
+// their own edge swipe, handled by popstate above.
+(function _wireChatSwipe() {
+  const panel = document.getElementById('friends-chat-panel');
+  let x0 = 0, y0 = 0, t0 = 0, dx = 0, state = 0; // 0 idle, 1 maybe, 2 dragging
+  panel.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    state = 0;
+    if (e.touches.length !== 1 || t.clientX > 28 || _chatClosing) return;
+    const root = document.documentElement.classList;
+    if (!root.contains('is-native') || !root.contains('chat-full')) return;
+    state = 1; x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); dx = 0;
+  }, { passive:true });
+  panel.addEventListener('touchmove', e => {
+    if (!state) return;
+    const t = e.touches[0], mx = t.clientX - x0, my = Math.abs(t.clientY - y0);
+    if (state === 1) {
+      if (my > 10 && my > mx) { state = 0; return; }
+      if (mx < 8) return;
+      state = 2;
+    }
+    e.preventDefault();
+    dx = Math.max(0, mx);
+    panel.style.transform = `translateX(${dx}px)`;
+  }, { passive:false });
+  const end = e => {
+    if (state !== 2) { state = 0; return; }
+    state = 0;
+    const fast = dx / Math.max(1, Date.now() - t0) > 0.5;
+    if (e.type === 'touchend' && (dx > window.innerWidth * 0.35 || (fast && dx > 40))) closeChat(true, dx);
+    else if (MO) MO.animate(panel, { transform:[`translateX(${dx}px)`, 'translateX(0px)'] }, SPRING_UI).then(() => { if (!_chatClosing) _moClear(panel); });
+    else panel.style.transform = '';
+  };
+  panel.addEventListener('touchend', end);
+  panel.addEventListener('touchcancel', end);
+})();
+
 function openChat(friendId, scrollToBottom=true) {
   // openChat also re-runs on every snapshot for the open chat; only a real switch animates
   const switched = !!friendId && friendId !== _activeChatId;
-  if (friendId !== _activeChatId) { cancelMsgReply(); closeMsgActions(); }
+  if (friendId !== _activeChatId) {
+    cancelMsgReply(); closeMsgActions();
+    // Each conversation keeps its own unsent text
+    const input = document.getElementById('chat-input');
+    if (_activeChatId) _chatDrafts[_activeChatId] = input.value;
+    input.value = _chatDrafts[friendId] || '';
+  }
   _activeChatId = friendId;
 
   const emptyState = document.getElementById('chat-empty-state');
@@ -14700,6 +14864,7 @@ function openChat(friendId, scrollToBottom=true) {
   if (!friendId) {
     emptyState.style.display = 'flex';
     activeChat.style.display = 'none';
+    _chatFull(false);
     _motionFriendPill();
     return;
   }
@@ -14709,9 +14874,11 @@ function openChat(friendId, scrollToBottom=true) {
 
   emptyState.style.display = 'none';
   activeChat.style.display = 'flex';
+  if (switched && _chatPhone()) _chatFull(true, true);
 
   // Header
   patchHtml(document.getElementById('chat-header'), `
+    <button type="button" class="chat-back" onclick="closeChat()" aria-label="Back to conversations"><svg class="icon icon-back"><use href="#i-back"/></svg></button>
     ${avatarHtml(friend, 'avatar-sm')}
     <div style="flex:1;">
       <div style="font-weight:700;font-size:14px;">${pLink(friend.id, friend.name)}</div>
@@ -14767,7 +14934,7 @@ function openChat(friendId, scrollToBottom=true) {
       if (r.onclick?.toString().includes(`'${friendId}'`)) {
         const badge = r.querySelector('.friend-unread');
         if (badge) badge.remove();
-        r.querySelector('[style*="font-weight"]') && (r.querySelector('[style*="font-weight"]').style.fontWeight = '600');
+        r.classList.remove('unread');
       }
     });
   }
@@ -14778,7 +14945,7 @@ function openChat(friendId, scrollToBottom=true) {
     if (r.onclick?.toString().includes(`'${friendId}'`)) r.classList.add('active');
   });
   _motionFriendPill();
-  if (MO && switched) MO.animate(activeChat, { opacity:[0, 1], y:[8, 0] }, SPRING_UI).then(() => _moClear(activeChat));
+  if (MO && switched && !_chatPhone()) MO.animate(activeChat, { opacity:[0, 1], y:[8, 0] }, SPRING_UI).then(() => _moClear(activeChat));
 }
 
 function sendMessage() {
