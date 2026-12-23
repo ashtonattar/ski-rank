@@ -6379,7 +6379,20 @@ function _paintRiderTypeButtons(prefix, type) {
   }
 }
 
+// True while doSignup() is creating an account. Firebase fires
+// onAuthStateChanged as soon as the Auth user exists, before the profile is
+// written; resolving the session then finds no record (or, on a weak
+// connection, times out) and throws the new rider out mid-signup.
+let _signupInFlight = false;
+
 async function doSignup() {
+  if (_signupInFlight) return;
+  _signupInFlight = true;
+  try { await _doSignup(); }
+  finally { _signupInFlight = false; }
+}
+
+async function _doSignup() {
   const name     = document.getElementById('su-name').value.trim();
   const email    = document.getElementById('su-email').value.trim().toLowerCase();
   const age      = _ageVal('su-age');
@@ -6423,7 +6436,19 @@ async function doSignup() {
   let firebaseUid = null;
   if (_fbAuth) {
     try {
-      const cred = await _fbAuth.createUserWithEmailAndPassword(email, password);
+      let cred;
+      try { cred = await _fbAuth.createUserWithEmailAndPassword(email, password); }
+      catch (e) {
+        if (e.code !== 'auth/email-already-in-use') throw e;
+        // An earlier attempt may have created the login and then lost signal
+        // before saving the profile. If this password opens that login, carry on.
+        try { cred = await _fbAuth.signInWithEmailAndPassword(email, password); }
+        catch (e2) { throw e2.code === 'auth/network-request-failed' ? e2 : e; }
+        let existing;
+        try { existing = await _withTimeout(_playerFromFirebaseUser(cred.user), 15000, 'Profile lookup'); }
+        catch (_) { return showErr('Weak connection. Please try again.'); }
+        if (existing) { await _resolveFirebaseSession(cred.user); return; }
+      }
       firebaseUid = cred.user.uid;
       // Keep the Firebase Auth session live (not signed out) — Firestore security
       // rules need request.auth to be populated to authorize privileged writes.
@@ -6467,7 +6492,9 @@ async function doSignup() {
 async function _createPlayerAccount(newUser, age, showErr, { method = 'email', emailOptIn = false } = {}) {
   // Write to Firestore users collection
   try {
-    await db.collection('users').doc(newUser.id).set(newUser);
+    // One batch, so a dropped connection can't save one record without the other.
+    const batch = db.batch();
+    batch.set(db.collection('users').doc(newUser.id), newUser);
     // Birth YEAR only, from the age slider (may be a year early if this year's
     // birthday hasn't happened yet) — enough to re-verify the 13+ gate later
     // without retaining more precise birthdate PII than needed. Kept in a
@@ -6476,13 +6503,18 @@ async function _createPlayerAccount(newUser, age, showErr, { method = 'email', e
     // firestore.rules' usersPrivate/{uid} rule.
     // emailOptIn: the signup checkbox ("email me when the park opens…"). Off
     // unless ticked; no more than 4 emails a season (launch plan).
-    await db.collection('usersPrivate').doc(newUser.id).set({
+    batch.set(db.collection('usersPrivate').doc(newUser.id), {
       birthYear: new Date().getFullYear() - age,
       emailOptIn: !!emailOptIn,
       emailOptInAt: emailOptIn ? Date.now() : null
     });
+    // Offline, a Firestore write waits forever instead of failing.
+    await _withTimeout(batch.commit(), 20000, 'Account save');
   } catch(e) {
-    showErr('Failed to create account. Please try again.');
+    console.warn('Account save failed:', e.code || e.message);
+    showErr(e.code && e.code !== 'unavailable'
+      ? 'Failed to create account. Please try again.'
+      : 'Weak connection. Tap again to finish creating your account.');
     return false;
   }
 
@@ -6587,9 +6619,12 @@ async function doSocialSignIn(kind) {
 
   const btns = ['btn-google', 'btn-apple'].map(id => document.getElementById(id)).filter(Boolean);
   btns.forEach(b => { b.disabled = true; });
+  const prevUid = _fbAuth.currentUser?.uid;
   try {
     if (_appPlatform !== 'web') await _nativeSocialSignIn(kind);
     else await _fbAuth.signInWithPopup(provider);
+    // Same user as before (retry after a dropped lookup): no auth event fires.
+    if (prevUid && prevUid === _fbAuth.currentUser?.uid) await _resolveFirebaseSession(_fbAuth.currentUser);
   } catch (e) {
     // Native sheets report a cancel by message: Google "canceled", Apple error 1001.
     if (_appPlatform !== 'web' && !String(e.code || '').startsWith('auth/') && /cancel|1001/i.test(e.message || '')) return;
@@ -6714,6 +6749,7 @@ async function doLogin() {
 
   let user = null;
   let migratedViaLegacy = false;
+  const prevUid = _fbAuth?.currentUser?.uid;
 
   // ── Step 1: Try Firebase Auth ─────────────────────────────────────────
   if (_fbAuth) {
@@ -6819,6 +6855,9 @@ async function doLogin() {
   // Firebase Auth sign-in succeeded — onAuthStateChanged will call launchApp().
   // Also keep localStorage in sync as fallback for legacy code paths.
   setSession({ id: user.id, name: user.name, email: user.email, riderType: user.riderType || 'skier' });
+  // Retrying after a dropped lookup: the same user is already signed in, so
+  // onAuthStateChanged stays silent and nothing else would launch the app.
+  if (prevUid && prevUid === _fbAuth?.currentUser?.uid) await _resolveFirebaseSession(_fbAuth.currentUser);
 }
 
 function logout() {
@@ -18201,7 +18240,14 @@ async function _resolveFirebaseSession(fbUser, attempt = 0) {
     const appEl = document.getElementById('app');
     if (currentUser && appEl && appEl.style.display !== 'none') return;
     const session = getSession();
+    const authEl = document.getElementById('auth-screen');
     if (session) { currentUser = session; launchApp(); }
+    else if (authEl && authEl.style.display !== 'none') {
+      // Mid sign-in: stay on the form so they can simply tap again.
+      const errEl = document.getElementById('auth-error');
+      errEl.textContent = 'Weak connection. Please try again.';
+      errEl.classList.add('visible');
+    }
     else { launchPreview(); toast('Connection trouble — check your signal and reload.', 'err'); }
     return;
   }
@@ -18244,6 +18290,7 @@ async function init() {
       // Tag Sentry reports with the Firebase uid only (no name/email).
       if (window.Sentry) Sentry.setUser(fbUser ? { id: fbUser.uid } : null);
       if (fbUser) {
+        if (_signupInFlight) return; // doSignup() launches once the profile is saved
         // Returning rider whose cached session belongs to this same account:
         // launch now instead of holding the boot screen on the player lookup
         // (a cold Firestore connection on mobile takes seconds). The lookup
