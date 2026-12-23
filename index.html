@@ -1635,6 +1635,30 @@
     /* motion.dev runs the auth card's entrance (showAuthScreen); this is its CSS fallback. */
     html.has-motion .auth-card:not(.animating-out) { animation:none; }
 
+    /* ── Auth loading: chairlift (sign-in / create account). Driven by _authLoad. ── */
+    #auth-loading {
+      position:fixed; inset:0; z-index:10001; display:none; overflow:hidden;
+      background:var(--bg-base); opacity:0; transition:opacity .25s var(--ease-out);
+    }
+    #auth-loading.on { opacity:1; }
+    #auth-loading .al-scene { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+    .al-text {
+      position:absolute; left:0; right:0; top:calc(env(safe-area-inset-top, 0px) + 9vh);
+      display:flex; flex-direction:column; align-items:center; text-align:center; padding:0 28px;
+    }
+    .al-text img { margin-bottom:16px; }
+    @media (max-height:640px) {
+      .al-text { top:calc(env(safe-area-inset-top, 0px) + 18px); }
+      .al-text img { width:40px; height:40px; margin-bottom:8px; }
+      .al-actions { margin-top:0; }
+    }
+    .al-title { font-family:var(--font-display); font-weight:700; font-size:24px; letter-spacing:-0.01em; line-height:1.2; color:var(--text-primary); }
+    .al-sub { font-size:14px; line-height:1.45; color:var(--text-secondary); margin-top:6px; max-width:300px; min-height:41px; }
+    .al-actions { display:none; flex-direction:column; align-items:center; gap:4px; margin-top:12px; }
+    #auth-loading.failed .al-actions { display:flex; }
+    .al-actions .btn { min-width:160px; min-height:46px; justify-content:center; }
+    .al-back { background:none; border:none; color:var(--text-secondary); font:500 14px 'Inter',sans-serif; min-height:44px; padding:0 20px; cursor:pointer; }
+
     /* ── BOOT LOADING SCREEN ── */
     /* Shown while we determine session state, so returning users never see a
        login-screen flash before we know they're already signed in. */
@@ -3524,6 +3548,34 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-functions-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1/dist/confetti.browser.min.js"></script>
+
+<!-- ═══ Auth Loading (chairlift) ═══ -->
+<div id="auth-loading">
+  <svg class="al-scene" viewBox="0 0 306 606" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="M-1600 420H0L70 330L120 380L226 236L306 340L380 420H1900V606H-1600Z" fill="#171c22"/>
+    <path d="M226 236L200 272L218 268L232 286L246 264L254 273Z" fill="#f2f4f6"/>
+    <path d="M-1600 540H0L90 470L170 505L306 400L420 500H1900V606H-1600Z" fill="#222932"/>
+    <path d="M-400 871L240 262" stroke="#626b75" stroke-width="2"/>
+    <path class="al-line" d="M20 471.4L232 269.6" stroke="#22e0c2" stroke-width="3" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <g class="al-stops"><circle cx="20" cy="471.4" r="6"/><circle cx="126" cy="370.5" r="6"/><circle cx="232" cy="269.6" r="6"/></g>
+    <g class="al-chair">
+      <path d="M0 0V26" stroke="#9aa3ad" stroke-width="2.5"/>
+      <path d="M-17 26H17M-17 26V46H17V26M-17 46V52H20" stroke="#f2f4f6" stroke-width="3" fill="none" stroke-linejoin="round"/>
+      <circle cx="0" cy="20" r="6" fill="#f2f4f6"/>
+      <path d="M0 28V43H12V54" stroke="#ff3e7f" stroke-width="7" fill="none" stroke-linejoin="round"/>
+      <path d="M0 58H26" stroke="#22e0c2" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g class="al-snow" fill="#f2f4f6"><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/><circle r="1.6"/></g>
+  </svg>
+  <div class="al-text">
+    <img src="assets/logo.svg" width="52" height="52" alt="">
+    <div role="status"><div class="al-title"></div><div class="al-sub"></div></div>
+    <div class="al-actions">
+      <button type="button" class="btn btn-primary" onclick="_authLoad.retry()">Try again</button>
+      <button type="button" class="al-back" onclick="_authLoad.hide()">Back</button>
+    </div>
+  </div>
+</div>
 
 <!-- ═══ Auth Screen ═══ -->
 <div id="auth-screen" class="auth-screen" style="display:none;">
@@ -6379,6 +6431,101 @@ function _paintRiderTypeButtons(prefix, type) {
   }
 }
 
+// ── Auth loading screen: a chairlift that climbs as each real step finishes ──
+// start() → step() when the login is accepted → finish() once the app launches
+// (from _animateAuthOut), or fail()/hide(). The chair creeps toward the next
+// stop but never reaches it until that step is really done.
+const _authLoad = (() => {
+  const WORDS = {
+    signup: ['Creating your login', 'Saving your rider profile', "You're in"],
+    login:  ['Signing you in', 'Loading your profile', 'Welcome back']
+  };
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let phase = 'off'; // off | pending | on | failed | done
+  let flow = 'login', step = 0, pos = 0, retryFn = null, prev = 0, stepAt = 0, slow = false;
+  let showT = 0, slowT = 0, hideT = 0, raf = 0, span = 306;
+  const $ = q => document.querySelector('#auth-loading ' + q);
+  const set = (q, t) => { const el = $(q); if (el.textContent !== t) el.textContent = t; };
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+    const creep = step >= 2 ? 1 : step * 0.5 + 0.42 * (1 - Math.exp(-(now - stepAt) / (step ? 3500 : 2500)));
+    if (phase !== 'failed') pos += (creep - pos) * (1 - Math.exp(-dt * (step >= 2 ? 9 : 5)));
+    const sway = calm.matches ? 0 : Math.sin(now / (slow ? 420 : 700)) * (phase === 'failed' ? 2 : slow ? 9 : 4);
+    $('.al-chair').setAttribute('transform', `translate(${20 + 212 * pos} ${471.4 - 201.8 * pos}) rotate(${sway})`);
+    $('.al-line').style.strokeDashoffset = 1 - pos;
+    [...$('.al-stops').children].forEach((c, i) => c.setAttribute('fill', pos >= i / 2 - 0.02 ? '#22e0c2' : '#626b75'));
+    const t = calm.matches ? 0 : now / 1000;
+    [...$('.al-snow').children].forEach((c, i) => {
+      c.setAttribute('cx', 153 - span / 2 + (i * 0.1537 % 1) * span + Math.sin(t * 1.1 + i) * 8);
+      c.setAttribute('cy', (i * 83 + t * (16 + i % 5 * 7)) % 606);
+      c.style.opacity = 0.25 + i % 4 * 0.15;
+    });
+    raf = requestAnimationFrame(frame);
+  }
+  function armSlow() {
+    clearTimeout(slowT); slow = false; set('.al-sub', '');
+    slowT = setTimeout(() => { slow = true; set('.al-sub', 'Weak signal up here. Still working on it.'); }, 5000);
+  }
+  function show() {
+    clearTimeout(showT); clearTimeout(hideT);
+    phase = 'on';
+    const el = document.getElementById('auth-loading');
+    // Tall phones fill the height; anything wider fits the whole lift in view.
+    span = Math.max(306, 606 * innerWidth / innerHeight);
+    $('.al-scene').setAttribute('preserveAspectRatio', span > 306 ? 'xMidYMax meet' : 'xMidYMax slice');
+    document.activeElement?.blur?.(); // drop the phone keyboard
+    el.classList.remove('failed'); el.style.display = 'block'; el.offsetWidth; el.classList.add('on');
+    set('.al-title', WORDS[flow][step]);
+    armSlow();
+    cancelAnimationFrame(raf); prev = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  function hide() {
+    clearTimeout(showT); clearTimeout(slowT);
+    const wasShown = phase !== 'off' && phase !== 'pending';
+    phase = 'off';
+    if (!wasShown) return;
+    const el = document.getElementById('auth-loading');
+    el.classList.remove('on');
+    clearTimeout(hideT);
+    hideT = setTimeout(() => { el.style.display = 'none'; el.classList.remove('failed'); cancelAnimationFrame(raf); }, 260);
+  }
+  return {
+    get visible() { return phase === 'on' || phase === 'failed'; },
+    get active()  { return phase !== 'off' && phase !== 'done'; },
+    // Shown after a beat, so a wrong password doesn't flash a full screen.
+    start(f, retry) {
+      clearTimeout(showT);
+      flow = f; retryFn = retry; step = 0; pos = 0; stepAt = performance.now();
+      phase = 'pending'; showT = setTimeout(show, 350);
+    },
+    step() {
+      if (phase !== 'pending' && phase !== 'on') return;
+      step = 1; stepAt = performance.now();
+      if (phase === 'pending') show();
+      else { set('.al-title', WORDS[flow][1]); armSlow(); }
+    },
+    fail() {
+      if (!this.active) return;
+      if (phase === 'pending') show();
+      phase = 'failed'; clearTimeout(slowT); slow = false;
+      set('.al-title', "Can't reach the server");
+      set('.al-sub', flow === 'signup' ? 'Your details are still here. Try again when you have signal.' : 'Check your signal, then try again.');
+      document.getElementById('auth-loading').classList.add('failed');
+    },
+    retry() { const fn = retryFn; hide(); if (fn) fn(); },
+    // Ride to the summit, then dissolve over the app already launched beneath.
+    finish() {
+      clearTimeout(slowT); slow = false;
+      phase = 'done'; step = 2; stepAt = performance.now();
+      document.getElementById('auth-loading').classList.remove('failed');
+      set('.al-title', WORDS[flow][2]); set('.al-sub', '');
+      hideT = setTimeout(() => { if (phase === 'done') hide(); }, 850);
+    },
+    hide
+  };
+})();
+
 // True while doSignup() is creating an account. Firebase fires
 // onAuthStateChanged as soon as the Auth user exists, before the profile is
 // written; resolving the session then finds no record (or, on a weak
@@ -6401,7 +6548,8 @@ async function _doSignup() {
   const confirm  = document.getElementById('su-confirm').value;
   const errEl    = document.getElementById('auth-error');
   const btn      = document.querySelector('#form-signup .auth-btn');
-  const showErr  = m => {
+  const showErr  = (m, weak) => {
+    weak ? _authLoad.fail() : _authLoad.hide();
     errEl.textContent = m; errEl.classList.add('visible');
     // Re-enable button on validation error
     if (btn) { btn.disabled = false; btn.innerHTML = 'Create Account <svg class="icon icon-fire"><use href="#i-fire"/></svg>'; }
@@ -6430,6 +6578,8 @@ async function _doSignup() {
   // Also check S.players in case Firestore users collection is ahead of snapshot
   if (S.players.some(p => p.email === email)) return showErr('An account with that email already exists.');
 
+  _authLoad.start('signup', doSignup);
+
   const homeResort = document.getElementById('su-resort')?.value.trim() || '';
 
   // ── Create Firebase Auth account ──────────────────────────────────────
@@ -6446,7 +6596,7 @@ async function _doSignup() {
         catch (e2) { throw e2.code === 'auth/network-request-failed' ? e2 : e; }
         let existing;
         try { existing = await _withTimeout(_playerFromFirebaseUser(cred.user), 15000, 'Profile lookup'); }
-        catch (_) { return showErr('Weak connection. Please try again.'); }
+        catch (_) { return showErr('Weak connection. Please try again.', true); }
         if (existing) { await _resolveFirebaseSession(cred.user); return; }
       }
       firebaseUid = cred.user.uid;
@@ -6464,9 +6614,10 @@ async function _doSignup() {
       console.warn('Firebase Auth signup failed:', fbErr.code);
       return showErr(fbErr.code === 'auth/network-request-failed'
         ? 'Connection error. Please try again.'
-        : 'Something went wrong. Please try again.');
+        : 'Something went wrong. Please try again.', fbErr.code === 'auth/network-request-failed');
     }
   }
+  _authLoad.step();
 
   // Use Firebase Auth UID for new accounts, fallback to custom uid()
   const playerId = firebaseUid || uid();
@@ -6512,9 +6663,10 @@ async function _createPlayerAccount(newUser, age, showErr, { method = 'email', e
     await _withTimeout(batch.commit(), 20000, 'Account save');
   } catch(e) {
     console.warn('Account save failed:', e.code || e.message);
-    showErr(e.code && e.code !== 'unavailable'
-      ? 'Failed to create account. Please try again.'
-      : 'Weak connection. Tap again to finish creating your account.');
+    const weak = !e.code || e.code === 'unavailable';
+    showErr(weak
+      ? 'Weak connection. Tap again to finish creating your account.'
+      : 'Failed to create account. Please try again.', weak);
     return false;
   }
 
@@ -6623,6 +6775,13 @@ async function doSocialSignIn(kind) {
   try {
     if (_appPlatform !== 'web') await _nativeSocialSignIn(kind);
     else await _fbAuth.signInWithPopup(provider);
+    // Back from the Google/Apple sheet: cover the profile lookup, unless the
+    // auth event already launched the app or opened the finish-profile form.
+    if (document.getElementById('auth-screen').style.display !== 'none' &&
+        document.getElementById('form-social-complete').style.display === 'none' && !currentUser) {
+      _authLoad.start('login', () => doSocialSignIn(kind));
+      _authLoad.step();
+    }
     // Same user as before (retry after a dropped lookup): no auth event fires.
     if (prevUid && prevUid === _fbAuth.currentUser?.uid) await _resolveFirebaseSession(_fbAuth.currentUser);
   } catch (e) {
@@ -6657,6 +6816,7 @@ async function doSocialSignIn(kind) {
 // 13+ gate, ToS agreement) before writing anything to Firestore.
 function showSocialCompleteForm(fbUser) {
   _socialPendingUser = fbUser;
+  _authLoad.hide();
   const screen = document.getElementById('auth-screen');
   if (!screen || screen.style.display === 'none') showAuthScreen();
   else hideBootLoading();
@@ -6685,7 +6845,8 @@ async function completeSocialSignup() {
   const agreed   = document.getElementById('sc-agree').checked;
   const errEl    = document.getElementById('auth-error');
   const btn      = document.getElementById('sc-submit');
-  const showErr  = m => {
+  const showErr  = (m, weak) => {
+    weak ? _authLoad.fail() : _authLoad.hide();
     errEl.textContent = m; errEl.classList.add('visible');
     btn.disabled = false; btn.innerHTML = 'Finish Sign Up <svg class="icon icon-fire"><use href="#i-fire"/></svg>';
   };
@@ -6702,6 +6863,8 @@ async function completeSocialSignup() {
   if (!db)              return showErr('Unable to connect. Please try again.');
 
   btn.disabled = true; btn.textContent = 'Creating account…';
+  _authLoad.start('signup', completeSocialSignup);
+  _authLoad.step(); // Google/Apple already made the login
 
   const providerId = (fbUser.providerData || []).map(p => p && p.providerId).find(id => SOCIAL_PROVIDER_IDS.includes(id));
   const newUser = {
@@ -6735,7 +6898,7 @@ async function doLogin() {
   const email    = document.getElementById('li-email').value.trim().toLowerCase();
   const password = document.getElementById('li-password').value;
   const errEl    = document.getElementById('auth-error');
-  const showErr  = m => { errEl.textContent = m; errEl.classList.add('visible'); };
+  const showErr  = (m, weak) => { weak ? _authLoad.fail() : _authLoad.hide(); errEl.textContent = m; errEl.classList.add('visible'); };
   errEl.classList.remove('visible');
 
   if (!email || !password) return showErr('Please fill in all fields.');
@@ -6746,6 +6909,8 @@ async function doLogin() {
   const resetBtn = () => { if (loginBtn) { loginBtn.disabled = false; loginBtn.innerHTML = 'Sign In <svg class="icon icon-skier"><use href="#i-skier"/></svg>'; } };
 
   if (!db) { resetBtn(); return showErr('Unable to connect. Please try again.'); }
+
+  _authLoad.start('login', doLogin);
 
   let user = null;
   let migratedViaLegacy = false;
@@ -6780,18 +6945,20 @@ async function doLogin() {
           ? 'Connection error. Please try again.'
           : fbErr.code === 'auth/too-many-requests'
           ? 'Too many attempts. Wait a few minutes, or reset your password.'
-          : 'Something went wrong. Please try again.');
+          : 'Something went wrong. Please try again.', fbErr.code === 'auth/network-request-failed');
       }
     }
   } else {
     migratedViaLegacy = true; // no Firebase Auth available
   }
 
+  if (!migratedViaLegacy) _authLoad.step();
+
   // ── Step 2: Look up player record in Firestore ────────────────────────
   try {
     const snap = await db.collection('users').where('email', '==', email).limit(1).get();
     if (!snap.empty) user = snap.docs[0].data();
-  } catch(e) { resetBtn(); return showErr('Connection error. Please try again.'); }
+  } catch(e) { resetBtn(); return showErr('Connection error. Please try again.', true); }
 
   if (!user) { resetBtn(); return showErr(migratedViaLegacy ? BAD_LOGIN : 'No account found with that email.'); }
 
@@ -6802,6 +6969,7 @@ async function doLogin() {
     const hash = user.passwordSalt ? await hashPw(password, user.passwordSalt) : await hashPwLegacy(password);
     if (hash !== user.passwordHash) { resetBtn(); return showErr(BAD_LOGIN); }
 
+    _authLoad.step();
     // Password matched — silently migrate this account to Firebase Auth
     if (_fbAuth) {
       const finishMigration = async cred => {
@@ -8143,6 +8311,14 @@ function _animateAuthOut(cb) {
   const screen = document.getElementById('auth-screen');
   const wasVisible = screen.style.display !== 'none';
   hideBootLoading();
+  if (_authLoad.visible && wasVisible) {
+    // The lift screen covers everything: swap to the app underneath it now.
+    screen.style.display = 'none';
+    if (currentUser) _authLoad.finish(); else _authLoad.hide();
+    cb();
+    return;
+  }
+  _authLoad.hide();
   if (!wasVisible) { cb(); return; }
   const card = screen.querySelector('.auth-card');
   card.classList.add('animating-out');
@@ -18244,6 +18420,7 @@ async function _resolveFirebaseSession(fbUser, attempt = 0) {
     if (session) { currentUser = session; launchApp(); }
     else if (authEl && authEl.style.display !== 'none') {
       // Mid sign-in: stay on the form so they can simply tap again.
+      _authLoad.fail();
       const errEl = document.getElementById('auth-error');
       errEl.textContent = 'Weak connection. Please try again.';
       errEl.classList.add('visible');
