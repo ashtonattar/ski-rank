@@ -6705,6 +6705,7 @@ async function doLogin() {
 
   if (!email || !password) return showErr('Please fill in all fields.');
 
+  const BAD_LOGIN = 'Incorrect email or password.';
   const loginBtn = document.querySelector('#form-login .auth-btn');
   if (loginBtn) { loginBtn.disabled = true; loginBtn.textContent = 'Signing in…'; }
   const resetBtn = () => { if (loginBtn) { loginBtn.disabled = false; loginBtn.innerHTML = 'Sign In <svg class="icon icon-skier"><use href="#i-skier"/></svg>'; } };
@@ -6720,10 +6721,13 @@ async function doLogin() {
       await _fbAuth.signInWithEmailAndPassword(email, password);
       // Keep the Firebase Auth session live — see doSignup() for why.
     } catch(fbErr) {
-      const notFound = ['auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-email'];
+      // With email-enumeration protection on, Firebase reports both a wrong
+      // password and an unknown email as auth/invalid-login-credentials
+      // (auth/invalid-credential in newer SDKs).
+      const notFound = ['auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/invalid-email'];
       if (fbErr.code === 'auth/wrong-password') {
         // Firebase Auth knows this user but password is wrong
-        resetBtn(); return showErr('Incorrect password.');
+        resetBtn(); return showErr(BAD_LOGIN);
       }
       if (notFound.includes(fbErr.code)) {
         // User genuinely not in Firebase Auth yet — fall through to legacy
@@ -6738,6 +6742,8 @@ async function doLogin() {
         resetBtn();
         return showErr(fbErr.code === 'auth/network-request-failed'
           ? 'Connection error. Please try again.'
+          : fbErr.code === 'auth/too-many-requests'
+          ? 'Too many attempts. Wait a few minutes, or reset your password.'
           : 'Something went wrong. Please try again.');
       }
     }
@@ -6751,14 +6757,14 @@ async function doLogin() {
     if (!snap.empty) user = snap.docs[0].data();
   } catch(e) { resetBtn(); return showErr('Connection error. Please try again.'); }
 
-  if (!user) { resetBtn(); return showErr('No account found with that email.'); }
+  if (!user) { resetBtn(); return showErr(migratedViaLegacy ? BAD_LOGIN : 'No account found with that email.'); }
 
   // ── Step 3: Legacy password check (only if Firebase Auth didn't verify) ─
   if (migratedViaLegacy) {
     // Accounts created with the PBKDF2 fallback have a passwordSalt; anything
     // written before 2026-07-31 only has the old unsalted hash — see hashPwLegacy().
     const hash = user.passwordSalt ? await hashPw(password, user.passwordSalt) : await hashPwLegacy(password);
-    if (hash !== user.passwordHash) { resetBtn(); return showErr('Incorrect password.'); }
+    if (hash !== user.passwordHash) { resetBtn(); return showErr(BAD_LOGIN); }
 
     // Password matched — silently migrate this account to Firebase Auth
     if (_fbAuth) {
@@ -6875,7 +6881,7 @@ async function submitChangePassword() {
     toast('<svg class="icon icon-lock"><use href="#i-lock"/></svg> Password updated', 'ok');
   } catch(e) {
     resetBtn();
-    if (e.code === 'auth/wrong-password' || e.code === 'auth/invalid-credential') {
+    if (['auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(e.code)) {
       showErr('Current password is incorrect.');
     } else if (e.code === 'auth/weak-password') {
       showErr('New password is too weak.');
