@@ -55,10 +55,18 @@ await check('no huge bio', () => assertFails(bob.doc('players/bob').update({ bio
 await check('no unknown profile fields', () => assertFails(bob.doc('players/bob').update({ isAdmin: true })));
 await check('id cannot be changed', () => assertFails(bob.doc('players/bob').update({ id: 'victim' })));
 await check('rating stays server-only', () => assertFails(bob.doc('players/bob').update({ rating: 1600 })));
-await check('normal profile edit works', () => assertSucceeds(bob.doc('players/bob').set({ name: "Bob O'Brien", bio: 'park rat <3', homeResort: 'Mad River', location: 'Mad River', instagram: 'bob.ski', riderType: 'skier', onboarded: true, following: ['victim'], lastRead: { victim: 5 } }, { merge: true })));
+await check('normal profile edit works', () => assertSucceeds(bob.doc('players/bob').set({ name: "Bob O'Brien", bio: 'park rat <3', homeResort: 'Mad River', location: 'Mad River', instagram: 'bob.ski', riderType: 'skier', onboarded: true, following: ['victim'] }, { merge: true })));
 await check('avatar must be an image', () => assertFails(bob.doc('avatars/bob').set({ url: 'x" onerror="alert(1)' })));
 await check('real avatar works (300 KB)', () => assertSucceeds(bob.doc('avatars/bob').set({ url: 'data:image/jpeg;base64,' + 'A'.repeat(300000) })));
 await check('legacy rider saves an avatar', () => assertSucceeds(legacy.doc('avatars/legacy1').set({ url: 'data:image/jpeg;base64,AAAA' })));
+
+// Who a rider chats with (chatReads/, was public on players/)
+await check('chat list cannot go on the public player doc', () => assertFails(bob.doc('players/bob').set({ lastRead: { victim: 5 } }, { merge: true })));
+await check('own chat reads save', () => assertSucceeds(bob.doc('chatReads/bob').set({ victim: 5 }, { merge: true })));
+await check('own chat reads load, even before the first save', async () => { await assertSucceeds(bob.doc('chatReads/bob').get()); await assertSucceeds(vic.doc('chatReads/victim').get()); });
+await check('linked legacy account uses its chat reads', async () => { await assertSucceeds(legacy.doc('chatReads/legacy1').set({ bob: 1 }, { merge: true })); await assertSucceeds(legacy.doc('chatReads/legacy1').get()); });
+await check('nobody else sees who I chat with', async () => { await assertFails(anon.doc('chatReads/bob').get()); await assertFails(mallory.doc('chatReads/bob').get()); await assertFails(mallory.collection('chatReads').get()); });
+await check('nobody else writes my chat reads', () => assertFails(mallory.doc('chatReads/bob').set({ mallory: 9 }, { merge: true })));
 
 // Shared data
 await check('cannot wipe everyone\'s clips', () => assertFails(mallory.doc('state/global').update({ clips: [] })));

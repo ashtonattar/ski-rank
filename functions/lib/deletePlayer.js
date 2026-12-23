@@ -44,7 +44,7 @@ const _without = (map, pred) => Object.fromEntries(Object.entries(map || {}).map
 /** Safe to run twice. authUids: the ids users/ and usersPrivate/ may be under. */
 async function purgePlayerData(db, playerId, authUids = [playerId]) {
   const refs = [];
-  ['avatars', 'blocks', 'pushTokens', 'uploadQuotas', 'actionQuotas'].forEach((c) => refs.push(db.collection(c).doc(playerId)));
+  ['avatars', 'blocks', 'pushTokens', 'uploadQuotas', 'actionQuotas', 'chatReads'].forEach((c) => refs.push(db.collection(c).doc(playerId)));
   authUids.forEach((u) => refs.push(db.collection('users').doc(u), db.collection('usersPrivate').doc(u)));
   const queries = await Promise.all([
     db.collection('messages').where('fromId', '==', playerId).get(),

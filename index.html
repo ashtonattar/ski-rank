@@ -415,6 +415,7 @@
       padding:3px 5px; border-radius:4px;
       color:var(--ice); background:var(--ice-glow); border:1px solid rgba(255,62,127,0.25);
     }
+    html.is-native .beta-pill { display:none; } /* the App Store version isn't a beta */
     .announce-banner {
       display:flex; align-items:center; gap:10px;
       margin:0 0 14px; padding:10px 12px; border-radius:12px;
@@ -5407,7 +5408,7 @@ function _writeLiveJoin(gameId, p1Id, p2Id) {
 // Only runs once the players/ listener has delivered. Before that, S.players
 // can be the stale state/global array or an old localStorage cache, and a
 // merge of either would overwrite newer profile edits on the server.
-const _PLAYER_MIRROR_SKIP = ['rating', 'wins', 'losses', 'gamesPlayed', 'peakRating', 'logStrikes', 'badges', 'firebaseUid', 'avatarUrl', 'friends', 'email'];
+const _PLAYER_MIRROR_SKIP = ['rating', 'wins', 'losses', 'gamesPlayed', 'peakRating', 'logStrikes', 'badges', 'firebaseUid', 'avatarUrl', 'friends', 'email', 'lastRead'];
 let _lastPlayerMirror = null;
 function _mirrorMyPlayer() {
   if (!db || !currentUser || !_fbAuth?.currentUser || !_colPlayers || _deletingAccount) return;
@@ -5454,6 +5455,11 @@ const _colSocial = {                  // per collection, Map id → doc for each
 };
 const _optimisticGames = new Map();   // id → { game, at }: games commitGame() pushed that games/ hasn't echoed yet
 const _OPTIMISTIC_GAME_MS = 60000;    // after this, a game the server never wrote (rejected call) drops out
+// When I last read each chat: chatReads/{me}, which only I can read. It used to
+// sit on my public players/ doc, where anyone could see who I talk to
+// (2026-12-22). In memory it's still me.lastRead.
+let _chatReads = null;                // my server copy; null = not loaded
+let _chatReadsSent = {};              // friend id → newest time already sent
 let _colUnsubs = [];
 let _colRefreshTimer = null;
 
@@ -5513,19 +5519,21 @@ function _applyColReads() {
       if (!Array.isArray(p.following)) p.following = [];
       if (p.gamesPlayed === 0 && p.rating === 400) p.rating = null;
       if (_avatarCache[id]) p.avatarUrl = _avatarCache[id];
+      if (id !== myId) delete p.lastRead;
       players.push(p);
     });
     const me = myId ? players.find(p => p.id === myId) : null;
-    if (me && prevMe) {
-      // Chat read-state: keep the newer timestamp per friend. A legacy account
-      // with no Firebase Auth session can't write its doc, so without this
-      // every snapshot reverts a just-read chat to unread, openChat() marks it
-      // read again, and it loops (the 2026-08 lastRead fix, moved here).
+    if (me) {
+      // Chat read-state: keep the newer timestamp per friend, or a snapshot
+      // reverts a just-read chat to unread, openChat() marks it read again, and
+      // it loops (the 2026-08 lastRead fix, moved here). me.lastRead still holds
+      // the old public copy until scripts/move-chat-reads.mjs has run.
       const merged = { ...(me.lastRead || {}) };
-      Object.entries(prevMe.lastRead || {}).forEach(([fid, ts]) => {
+      [prevMe?.lastRead, _chatReads, _waitingChatReads(myId)].forEach(src => Object.entries(src || {}).forEach(([fid, ts]) => {
         if ((merged[fid] || 0) < ts) merged[fid] = ts;
-      });
+      }));
       me.lastRead = merged;
+      _saveChatReads(me);
     } else if (myId && !_wipeInProgress && !_deletingAccount) { // deleting: gone is right, don't write it back
       if (prevMe) {
         // My doc isn't there yet (a signup's create in flight): keep my record
@@ -5597,6 +5605,33 @@ function _scheduleColRefresh() {
   }, 50);
 }
 
+const _chatReadsKey = id => 'skirank_chat_reads_' + id;
+function _waitingChatReads(id) {
+  try { return JSON.parse(localStorage.getItem(_chatReadsKey(id))) || {}; } catch(_) { return {}; }
+}
+
+// Sends whatever chatReads/{me} doesn't have yet. Waits for the server copy, so
+// anything read before it loads (or while offline) goes up when it arrives.
+function _saveChatReads(me = S.players.find(p => p.id === currentUser?.id)) {
+  if (!db || !me || !_fbAuth?.currentUser || _deletingAccount) return;
+  // Launch throws away the cached S, so times the server hasn't confirmed are
+  // kept on this phone until it does.
+  const waiting = Object.entries(me.lastRead || {}).filter(([fid, ts]) => ts > (_chatReads?.[fid] || 0));
+  try {
+    if (waiting.length) localStorage.setItem(_chatReadsKey(me.id), JSON.stringify(Object.fromEntries(waiting)));
+    else localStorage.removeItem(_chatReadsKey(me.id));
+  } catch(_) {}
+  if (!_chatReads) return;
+  const news = Object.fromEntries(Object.entries(me.lastRead || {}).filter(([fid, ts]) =>
+    ts > (_chatReads[fid] || 0) && ts > (_chatReadsSent[fid] || 0)));
+  if (!Object.keys(news).length) return;
+  Object.assign(_chatReadsSent, news);
+  db.collection('chatReads').doc(me.id).set(news, { merge: true }).catch(e => {
+    if (e.code !== 'permission-denied') Object.keys(news).forEach(fid => { delete _chatReadsSent[fid]; }); // try again next time
+    console.warn('[chat reads] save failed:', e.code || e.message);
+  });
+}
+
 function _startColReads() {
   _stopColReads();
   if (!db) return;
@@ -5622,6 +5657,9 @@ function _startColReads() {
   _colUnsubs.push(db.collection('blocks').doc(me).onSnapshot(
     snap => _onMyBlocks(snap.data()?.blocked),
     onErr('blocks', () => {})));
+  _colUnsubs.push(db.collection('chatReads').doc(me).onSnapshot({ includeMetadataChanges: true },
+    snap => { if (snap.metadata.hasPendingWrites) return; _chatReads = _clean(snap.data() || {}); _scheduleColRefresh(); },
+    e => { _chatReads = null; console.warn('[chat reads] listener failed, keeping the cached copy:', e.code || e.message); }));
   _invitesSeen = null;
   _colUnsubs.push(db.collection('liveInvites').where('members', 'array-contains', me).onSnapshot(
     snap => _onLiveInvites(_realNames(_cleanDocs(snap))),
@@ -5644,6 +5682,8 @@ function _stopColReads() {
   clearTimeout(_colRefreshTimer);
   _colPlayers = null;
   _colGames = null;
+  _chatReads = null;
+  _chatReadsSent = {};
   _invitesSeen = null;
   ['messages', 'friendRequests', 'challenges'].forEach(k => { _colSocial[k].from = null; _colSocial[k].to = null; });
 }
@@ -7183,6 +7223,7 @@ function deleteAccount() {
         res = await _callFnOrToast('deletePlayer', {}, "Couldn't delete your account. Check your connection and try again.");
       } catch (_) { res = null; }
       if (!res) { _deletingAccount = false; return; }
+      try { localStorage.removeItem(_chatReadsKey(currentUser.id)); } catch(_) {}
       // Fallback if the server couldn't delete the login itself.
       if (!res.authDeleted) await _fbAuth?.currentUser?.delete().catch(() => {});
       // Stays set until the login is closed, so nothing re-creates the profile.
@@ -12869,6 +12910,7 @@ function markRead(friendId) {
   if (!me) return;
   if (!me.lastRead) me.lastRead = {};
   me.lastRead[friendId] = Date.now();
+  _saveChatReads();
   save();
 }
 

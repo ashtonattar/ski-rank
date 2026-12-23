@@ -157,7 +157,7 @@ async function main() {
   });
   await check('owner profile mirror without friends still succeeds (8b _mirrorMyPlayer shape)', async () => {
     await assertSucceeds(bob.doc('players/bob-uid').set({ id: 'bob-uid', name: 'Bobby', bio: 'x', following: [] }, { merge: true }));
-    await assertSucceeds(legacy.doc('players/legacy-1').set({ id: 'legacy-1', name: 'Legacy 2', lastRead: { 'bob-uid': 5 } }, { merge: true }));
+    await assertSucceeds(legacy.doc('players/legacy-1').set({ id: 'legacy-1', name: 'Legacy 2' }, { merge: true }));
   });
   await check('owner merge re-sending friends unchanged is allowed', async () => {
     await assertSucceeds(bob.doc('players/bob-uid').set({ name: 'Bobby', friends: ['legacy-1'] }, { merge: true }));

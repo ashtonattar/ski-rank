@@ -150,7 +150,7 @@ test('deleting an account removes everything personal', async () => {
   await act('ann', 'comment', { itemId: 'c2', commentId: 'k2', text: 'mine' });
   await act('bob', 'createTournament', { id: 't1', name: 'Jam', inviteeIds: ['ann', 'cat'] });
   await act('ann', 'answerTournament', { id: 't1', accept: true });
-  for (const c of ['users', 'usersPrivate', 'avatars', 'blocks', 'pushTokens']) await db.doc(`${c}/ann`).set({ x: 1 });
+  for (const c of ['users', 'usersPrivate', 'avatars', 'blocks', 'pushTokens', 'chatReads']) await db.doc(`${c}/ann`).set({ x: 1 });
   await db.doc('messages/m1').set({ fromId: 'ann', toId: 'bob', text: 'hi' });
   await db.doc('messages/m2').set({ fromId: 'bob', toId: 'ann', text: 'yo' });
   await db.doc('challenges/c1').set({ fromId: 'bob', toId: 'ann' });
@@ -158,7 +158,7 @@ test('deleting an account removes everything personal', async () => {
   let files = null, auth = null;
   const r = await deletePlayerHandler(db, fakeRequest('ann', {}), { deleteAuthUser: async (u) => { auth = u; }, deleteClipFiles: async (p) => { files = p; } });
   assert.equal(r.purged, true); assert.equal(auth, 'ann'); assert.equal(files, 'ann');
-  for (const p of ['players/ann', 'users/ann', 'usersPrivate/ann', 'avatars/ann', 'blocks/ann', 'pushTokens/ann', 'messages/m1', 'challenges/c1']) {
+  for (const p of ['players/ann', 'users/ann', 'usersPrivate/ann', 'avatars/ann', 'blocks/ann', 'pushTokens/ann', 'chatReads/ann', 'messages/m1', 'challenges/c1']) {
     assert.equal((await db.doc(p).get()).exists, false, p);
   }
   assert.equal((await db.doc('deletedAccounts/ann').get()).exists, true, 'marker stops a second phone writing it back');

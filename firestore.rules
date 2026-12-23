@@ -353,12 +353,11 @@ service cloud.firestore {
           cappedText(d.get('instagram', ''), 60) &&
           plainText(d.get('username', ''), 60) &&
           d.get('riderType', 'skier') in ['skier', 'boarder'] &&
-          d.get('following', []) is list && d.get('following', []).size() <= 2000 &&
-          d.get('lastRead', {}) is map && d.get('lastRead', {}).size() <= 2000;
+          d.get('following', []) is list && d.get('following', []).size() <= 2000;
       }
       function profileKeys() {
         return ['id', 'name', 'bio', 'homeResort', 'location', 'instagram', 'username', 'riderType',
-          'following', 'lastRead', 'onboarded', 'createdAt'];
+          'following', 'onboarded', 'createdAt'];
       }
 
       // Only the doc whose id is the caller's own auth uid, and only linked to
@@ -488,6 +487,15 @@ service cloud.firestore {
     // keyed by the blocker's player id. Only the owner (or admin) reads or
     // writes it; the blocked rider is never told. messages/ and
     // friendRequests/ creates check it through blockedBy() above.
+    // chatReads/{playerId}: friend id → when this rider last read that chat.
+    // Private: it shows who they talk to. Was players/{id}.lastRead until 2026-12-22.
+    match /chatReads/{playerId} {
+      allow read: if callerIsPlayer(playerId);
+      allow create, update: if callerIsPlayer(playerId) && notDeleted() &&
+        request.resource.data.size() <= 2000;
+      allow delete: if isAdmin();
+    }
+
     match /blocks/{playerId} {
       allow read: if isAdmin() || callerIsPlayer(playerId);
       allow create, update: if callerIsPlayer(playerId) &&
