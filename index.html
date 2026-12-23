@@ -19,8 +19,8 @@
   <!-- Loaded non-render-blocking: media="print" defers application until onload flips it
        to "all", so a slow/offline font fetch never delays first paint (the boot-loading
        screen is otherwise the very first thing in <body>). -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@600;700;800;900&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@600;700;800;900&display=swap"></noscript>
   <script>
     // Start the Play-tab hero photo downloading while the boot screen plays
     // (a CSS background only fetches once its element is shown), and flag it
@@ -562,6 +562,13 @@
       animation:spin .8s linear infinite;
     }
     .share-preview img.ready + .share-preview-spin { display:none; }
+    .share-preview.sticker { aspect-ratio:auto; width:100%; height:auto; min-height:190px; background:conic-gradient(#2a3037 25%, #20262c 0 50%, #2a3037 0 75%, #20262c 0) 0 0 / 24px 24px; }
+    .share-preview.sticker img { object-fit:contain; padding:16px; box-sizing:border-box; }
+    .share-styles { display:flex; gap:4px; padding:3px; border-radius:11px; background:var(--halogen-glow); }
+    .share-styles:empty, .share-hint:empty { display:none; }
+    .share-styles button { flex:1; height:38px; border:none; border-radius:8px; background:none; cursor:pointer; color:var(--text-secondary); font:600 14px/1 'Inter',sans-serif; }
+    .share-styles button[aria-pressed="true"] { background:var(--border-light); color:var(--text-primary); }
+    .share-hint { text-align:center; font-size:14px; line-height:1.35; color:var(--text-secondary); }
     .share-primary {
       width:100%; height:50px; border:none; border-radius:14px; cursor:pointer;
       display:flex; align-items:center; justify-content:center; gap:8px;
@@ -1470,30 +1477,62 @@
     }
     .hist-entry:hover { border-color:rgba(255,62,127,0.22); transform:translateX(3px); }
 
-    /* ── GAME OVER ── */
-    .game-over-banner {
-      background:var(--bg-card);
-      border:1px solid var(--border-light);
-      border-radius:var(--radius-lg); padding:34px;
-      text-align:center; margin-bottom:20px; position:relative; overflow:hidden;
+    /* ── GAME OVER ── full screen: your shot, the score bug, the result. */
+    #live-over-section {
+      position:fixed; inset:0; z-index:1500; background:var(--bg-base);
+      overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
     }
-    .game-over-banner::before {
-      content:''; position:absolute;
-      top:0; left:0; right:0; height:2px;
-      background:none;
+    body:not([data-section="live-game"]) #live-over-section { display:none !important; }
+    .go { position:relative; max-width:460px; min-height:100%; margin:0 auto; display:flex; flex-direction:column; font-family:var(--font-display); }
+    .go-shot { position:relative; flex:1 1 auto; min-height:270px; max-height:560px; background:var(--bg-elevated); overflow:hidden; }
+    .go-shot img, .go-shot video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+    .go-add {
+      position:absolute; left:50%; top:calc(50% + env(safe-area-inset-top) / 2 - 34px); transform:translate(-50%,-50%);
+      width:min(250px, 76%); padding:22px 16px; border:2px dashed #55606b; border-radius:16px; background:none; cursor:pointer;
+      color:var(--text-primary); font:700 18px/1.25 var(--font-display); display:flex; flex-direction:column; align-items:center; gap:8px;
     }
-    .game-over-banner h2 {
-      font-family:var(--font-display);font-weight:700;
-      font-size:47px; letter-spacing:-0.02em;
-      color:var(--fire); margin-bottom:10px;
-      
+    .go-add .icon { font-size:30px; }
+    .go-add small { font-size:14px; font-weight:500; color:var(--text-secondary); }
+    .go-chip {
+      position:absolute; z-index:2; top:calc(14px + env(safe-area-inset-top)); height:44px; border:none; border-radius:22px; cursor:pointer;
+      background:rgba(11,13,16,0.66); color:#fff; font:600 15px/1 var(--font-display); display:flex; align-items:center; justify-content:center; gap:8px;
     }
-    /* First reveal only, CSS fallback (motion.dev path: _moGameOver). */
-    html:not(.has-motion) .game-over-banner.go-in { animation:phaseIn .32s var(--ease-out) both; }
-    @media (prefers-reduced-motion: reduce) { .game-over-banner.go-in { animation:none; } }
+    .go .go-chip .icon, .go .go-add .icon { color:currentColor; }
+    .go-chip.change { left:16px; padding:0 16px; }
+    .go-chip.close { right:16px; width:44px; padding:0; }
+    .go-freeze {
+      position:absolute; left:50%; bottom:92px; transform:translateX(-50%); white-space:nowrap; pointer-events:none;
+      padding:7px 12px; border-radius:14px; background:rgba(11,13,16,0.66); color:#fff; font:600 13px/1 var(--font-display);
+    }
+    .go-bug { position:relative; z-index:1; margin:-80px 16px 0; border-radius:14px; overflow:hidden; background:#0b0d10; flex:none; }
+    .go-row { display:flex; align-items:center; gap:12px; height:60px; padding:0 14px 0 18px; }
+    .go-row.won { background:#1b2026; }
+    .go-row .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:24px; font-weight:600; letter-spacing:-0.02em; color:#a7b0ba; }
+    .go-row.won .nm { font-weight:800; color:#f2f4f6; }
+    .go-tiles { display:flex; gap:5px; }
+    .go-tile { width:36px; height:36px; border-radius:6px; display:flex; align-items:center; justify-content:center; background:#23292f; color:#7d8792; font-size:20px; font-weight:800; }
+    .go-tile.on { background:var(--pop); color:var(--pop-ink); }
+    .go-foot { display:flex; justify-content:space-between; gap:14px; align-items:center; min-height:40px; padding:0 18px; background:#22e0c2; color:#07211c; font-size:15px; font-weight:700; }
+    .go-foot span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .go-foot span + span { flex:0 1 auto; max-width:45%; }
+    .go-body { padding:26px 20px 22px; flex:none; }
+    .go-body h2 { margin:0 0 20px; font-size:38px; line-height:1.02; font-weight:800; letter-spacing:-0.03em; color:var(--text-primary); overflow-wrap:anywhere; }
+    .go-stats { display:flex; gap:16px; }
+    .go-stat { flex:1; min-width:0; font-size:14px; font-weight:500; color:var(--text-secondary); }
+    .go-stat div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .go-stat b { display:block; margin-top:4px; font-size:24px; font-weight:700; letter-spacing:-0.02em; color:var(--text-primary); font-variant-numeric:tabular-nums; }
+    .go-stat b.up { color:var(--success); } .go-stat b.down { color:#ff7b7f; }
+    .go-actions { display:flex; gap:10px; margin-top:auto; padding:0 20px calc(20px + env(safe-area-inset-bottom)); flex:none; }
+    .go-btn { flex:1 1 0; min-width:0; height:54px; border:none; border-radius:12px; cursor:pointer; background:var(--border-light); color:var(--text-primary); font:700 17px/1 var(--font-display); transition:transform var(--dur-fast) var(--ease-out); }
+    .go-btn.primary { flex-grow:1.8; background:var(--pop); color:var(--pop-ink); }
+    .go-btn:active { transform:scale(0.97); }
+    .go-btn:disabled { opacity:.6; }
+    .go-void { margin:auto; padding:40px 24px; text-align:center; }
+    .go-void h2 { font-size:32px; font-weight:800; letter-spacing:-0.03em; margin-bottom:12px; }
+    .go-void p { font-size:16px; line-height:1.45; color:var(--text-secondary); margin-bottom:24px; }
 
     /* ── TOAST ── */
-    .toast-wrap { position:fixed; bottom:22px; right:22px; z-index:2000; display:flex; flex-direction:column; gap:8px; }
+    .toast-wrap { position:fixed; bottom:22px; right:22px; z-index:10050; display:flex; flex-direction:column; gap:8px; }
 
     .toast {
       background:rgba(11,13,16,0.96); border:1px solid var(--border);
@@ -2790,7 +2829,6 @@
       .profile-hero-bio-preview { max-width:100%; }
 
       /* ── Game over banner: shrink heading ── */
-      .game-over-banner h2 { font-size:40px; letter-spacing:4px; }
 
       /* ── Prevent iOS auto-zoom on form focus (must be ≥16px) ── */
       .form-input, .form-select, .form-textarea,
@@ -3942,6 +3980,11 @@
     </button>
   </nav>
 
+  <!-- Gameover: full screen, outside .view so no ancestor transform traps it.
+       Only shows while the Play section is active (body[data-section]). -->
+  <div id="live-over-section" style="display:none;"></div>
+  <input type="file" id="go-shot-file" accept="image/*,video/*" style="display:none;" onchange="goShotPicked(this)">
+
   <!-- ═══ More sheet (overflow nav + account) ═══ -->
   <div class="more-sheet-overlay share-sheet-overlay" id="share-sheet-overlay" onclick="closeShareSheet()"></div>
   <div class="more-sheet share-sheet" id="share-sheet" role="dialog" aria-modal="true" aria-labelledby="share-sheet-title">
@@ -3950,10 +3993,13 @@
       <div class="share-sheet-title" id="share-sheet-title">Share</div>
       <button class="share-sheet-close" onclick="closeShareSheet()" aria-label="Close"><svg class="icon icon-close"><use href="#i-close"/></svg></button>
     </div>
-    <div class="share-preview"><img id="share-preview-img" alt="Share card preview"><div class="share-preview-spin"></div></div>
+    <div class="share-styles" id="share-styles" role="group" aria-label="Card style"></div>
+    <div class="share-preview" id="share-preview"><img id="share-preview-img" alt="Share card preview"><div class="share-preview-spin"></div></div>
+    <div class="share-hint" id="share-hint"></div>
     <button class="share-primary" id="share-primary-btn" onclick="shareCardShare()" disabled><svg class="icon icon-upload"><use href="#i-upload"/></svg> Share</button>
     <div class="share-group">
       <button class="share-row" id="share-save-row" onclick="shareCardSave()"><svg class="icon icon-camera"><use href="#i-camera"/></svg> Save Image</button>
+      <button class="share-row" id="share-copy-img-row" onclick="shareCardCopyImage()"><svg class="icon icon-camera"><use href="#i-camera"/></svg> Copy Image</button>
       <button class="share-row" onclick="shareCardCopyLink()"><svg class="icon icon-link"><use href="#i-link"/></svg> Copy Link</button>
     </div>
   </div>
@@ -4384,7 +4430,6 @@
 
       <!-- Active game -->
       <div id="live-active" style="display:none;">
-        <div id="live-over-section" style="display:none;"></div>
         <div class="live-board" id="live-board"></div>
 
         <div id="trick-area" class="trick-area">
@@ -5547,6 +5592,8 @@ function _onLiveInvites(list) {
   } else if (_activeSection === 'live-game') {
     _tryResumeLiveGame();
     if (!S.live) renderLiveSetup();
+    // The gameover covers the invite list, so it shows a rematch ask itself.
+    else if (S.live.over && !S.live.cancelled && !_gameOverDismissed) showGameOver(S.live.winnerId, S.live.loserId, S.live._game);
   }
   _scheduleColRefresh();
 }
@@ -8474,6 +8521,8 @@ function calcRatings(winner, loser, score='', handicap=null) {
 }
 
 function fmt(raw) { return (raw / 100).toFixed(2); }
+// Rating change on the same scale as fmt(): raw 12 → "+0.12".
+function fmtDelta(raw, neg = raw < 0) { return `${neg ? '−' : '+'}${fmt(Math.abs(raw))}`; }
 
 // Animates a number counting up into a hero stat element. `format` receives the
 // rounded in-flight value each frame and returns the string to render.
@@ -9455,6 +9504,7 @@ function nav(view, _force) {
   // Save scroll position of the current view before switching
   if (_activeSection) _viewScroll[_activeSection] = _pageScrollY() || 0;
   _activeSection = view;
+  document.body.dataset.section = view;
   const acctBtn = document.getElementById('topbar-account');
   if (acctBtn) acctBtn.style.display = currentUser ? 'flex' : 'none';
   const signinBtn = document.getElementById('topbar-signin');
@@ -10099,18 +10149,26 @@ function _phaseIn(slot, el, key) {
   el.classList.add('phase-in');
 }
 
-// Game-over banners are rebuilt on every snapshot after the game ends; animate
-// the reveal once per game.
+// The gameover is re-rendered on every snapshot after the game ends; animate the
+// reveal once per game: scoreboard up, the losing letters land one by one, then
+// the result, with the rating change counting up.
 function _gameOverIn(overEl) {
   const id = S.live?.id || '';
   if (overEl.dataset.goFor === id) return;
   overEl.dataset.goFor = id;
-  const banner = overEl.querySelector('.game-over-banner');
-  if (!banner) return;
-  if (!MO) { banner.classList.add('go-in'); return; }
-  MO.animate(banner, { opacity:[0, 1], y:[12, 0], scale:[0.98, 1] }, SPRING_UI).then(() => _moClear(banner));
-  const h = banner.querySelector('h2');
-  if (h) MO.animate(h, { opacity:[0, 1], scale:[0.9, 1] }, { ...SPRING_POP, delay:0.08 }).then(() => _moClear(h));
+  overEl.scrollTop = 0;
+  if (!MO) return;
+  const up = (sel, delay) => {
+    const els = overEl.querySelectorAll(sel);
+    if (els.length) MO.animate(els, { opacity:[0, 1], y:[26, 0] }, { ...SPRING_SNAP, delay }).then(() => _moClear(els));
+  };
+  up('.go-bug', 0.05);
+  const tiles = overEl.querySelectorAll('.go-row:not(.won) .go-tile.on');
+  if (tiles.length) MO.animate(tiles, { opacity:[0, 1], scale:[0.4, 1] }, { ...SPRING_POP, delay:MO.stagger(0.14, { startDelay:0.3 }) }).then(() => _moClear(tiles));
+  up('.go-body h2', 0.65);
+  up('.go-stat', 0.75);
+  up('.go-actions', 0.85);
+  setTimeout(() => _countUp(overEl.querySelector('.go-delta')), 750);
 }
 
 // Pop only letters that are new since the last render of this game — the board
@@ -11505,6 +11563,15 @@ function _statsRecord(st, who, landed, newTrick) {
   r.att++;
   if (landed) { r.land++; r.streak++; r.best = Math.max(r.best, r.streak); } else r.streak = 0;
 }
+// Gives a rider their next letter and remembers which trick did it, lined up with
+// the letter's position (handicap letters leave gaps). The share cards read this.
+function _giveLetter(g, pid) {
+  const n = g.letters[pid] = (g.letters[pid] || 0) + 1;
+  const by = g.letterTricks || (g.letterTricks = {});
+  const list = by[pid] || (by[pid] = []);
+  while (list.length < n - 1) list.push(null);
+  list[n - 1] = g.trick || null;
+}
 function _liveRecordCall(type, setterId, copierId) {
   const setterTurn = type === 'setterLanded' || type === 'setterBailed';
   _statsRecord(_statsOf(S.live), setterTurn ? setterId : copierId, _LANDED_CALLS.includes(type), setterTurn);
@@ -11874,7 +11941,7 @@ function copierMiss() {
   if (!g.judgeId) { enterDisputePhase('copierMiss'); return; }
   const copierId = g.setterId === g.p1 ? g.p2 : g.p1;
   _liveRecordCall('copierMiss', g.setterId, copierId);
-  g.letters[copierId] = (g.letters[copierId] || 0) + 1;
+  _giveLetter(g, copierId);
   const earned = LETTERS.slice(0, g.letters[copierId]).join('');
   addLog('<svg class="icon icon-x-circle icon-danger"><use href="#i-x-circle"/></svg>', `${byId(copierId).name} missed! Gets "${earned[earned.length-1]}" → ${earned}. ${byId(g.setterId).name} keeps setting.`);
   if (g.letters[copierId] >= 3) { finishLive(g.setterId, copierId); return; }
@@ -11890,7 +11957,7 @@ function revengeAttemptLanded() {
   const setterId = g.setterId;
   const copierId = g.setterId === g.p1 ? g.p2 : g.p1;
   _liveRecordCall('revengeLanded', setterId, copierId);
-  g.letters[setterId] = (g.letters[setterId] || 0) + 1;
+  _giveLetter(g, setterId);
   const earned = LETTERS.slice(0, g.letters[setterId]).join('');
   addLog('<svg class="icon icon-fire"><use href="#i-fire"/></svg>', `${byId(copierId).name} landed the revenge! ${byId(setterId).name} gets "${earned[earned.length-1]}" → ${earned}.`);
   if (g.letters[setterId] >= 3) { finishLive(copierId, setterId); return; }
@@ -12054,13 +12121,13 @@ function applyPendingCall(reversed) {
     addLog('<svg class="icon icon-check-circle icon-success"><use href="#i-check-circle"/></svg>', `${byId(copierId).name} landed the copy! ${byId(setterId).name} keeps setting.`);
     g.trick = null; g.phase = 'setting';
   } else if (type === 'copierMiss') {
-    g.letters[copierId] = (g.letters[copierId] || 0) + 1;
+    _giveLetter(g, copierId);
     const earned = LETTERS.slice(0, g.letters[copierId]).join('');
     addLog('<svg class="icon icon-x-circle icon-danger"><use href="#i-x-circle"/></svg>', `${byId(copierId).name} missed! Gets "${earned[earned.length-1]}" → ${earned}.`);
     if (g.letters[copierId] >= 3) { finishLive(setterId, copierId); return; }
     g.trick = null; g.phase = 'setting';
   } else if (type === 'revengeLanded') {
-    g.letters[setterId] = (g.letters[setterId] || 0) + 1;
+    _giveLetter(g, setterId);
     const earned = LETTERS.slice(0, g.letters[setterId]).join('');
     addLog('<svg class="icon icon-fire"><use href="#i-fire"/></svg>', `${byId(copierId).name} landed the revenge! ${byId(setterId).name} gets "${earned[earned.length-1]}" → ${earned}.`);
     if (g.letters[setterId] >= 3) { finishLive(copierId, setterId); return; }
@@ -12157,149 +12224,227 @@ function finishLive(winnerId, loserId) {
 }
 
 // Post-duel share card (P3). showGameOver snapshots the result here, because
-// S.live is wiped as soon as a player taps New Game.
+// S.live is wiped as soon as a player taps Rematch.
 let _lastResult = null;
-function shareGameResult() {
+
+// The rider's own photo or clip for this match: the top of the gameover and the
+// background of the photo card. Photos stay on the device; clips also go to match
+// history (uploaded when the rider leaves the screen).
+let _goShot = null; // { gameId, recordId, kind:'photo'|'video', file, url, saving }
+
+function _goFirst(name) { return String(name || 'Rider').trim().split(/\s+/)[0]; }
+
+function _goShotHtml() {
+  const cam = '<svg class="icon icon-camera"><use href="#i-camera"/></svg>';
+  const pick = `document.getElementById('go-shot-file').click()`;
+  if (!_goShot || _goShot.gameId !== S.live?.id) return `
+    <button type="button" class="go-add" onclick="${pick}">${cam} Add a photo or clip<small>It becomes your share card. Clips also save to match history.</small></button>`;
+  const media = _goShot.kind === 'video'
+    ? `<video src="${_goShot.url}" autoplay muted loop playsinline onclick="this.paused ? this.play() : this.pause()"></video><div class="go-freeze">Tap to pick the frame for your card</div>`
+    : `<img src="${_goShot.url}" alt="Your shot from this match">`;
+  return `${media}<button type="button" class="go-chip change" id="go-change" onclick="${pick}">${cam} <span>Change shot</span></button>`;
+}
+
+function goShotPicked(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !S.live?.over) return;
+  const kind = file.type.startsWith('video/') ? 'video' : 'photo';
+  if (kind === 'video' && file.size > _CLOUDINARY_MAX_MB * 1024 * 1024) { toast(_CLIP_TOO_BIG_MSG, 'err'); return; }
+  if (_goShot?.url && !_goShot.saving) URL.revokeObjectURL(_goShot.url);
+  _goShot = { gameId: S.live.id, recordId: S.live._game?.id, kind, file, url: URL.createObjectURL(file) };
+  const box = document.getElementById('go-shot');
+  if (!box) return;
+  box.innerHTML = _goShotHtml();
+  const media = box.querySelector('img, video');
+  if (MO && media) MO.animate(media, { opacity:[0, 1], scale:[1.05, 1] }, SPRING_UI).then(() => _moClear(media));
+}
+
+// Uploads the picked clip to Cloudinary and attaches it to the recorded match.
+// Resolves false if it failed, so the caller can keep the screen up for a retry.
+async function _goSaveClip() {
+  const shot = _goShot;
+  if (!shot || shot.kind !== 'video' || shot.saved) return true;
+  if (shot.saving) return shot.saving;
+  const label = t => { const el = document.querySelector('#go-change span'); if (el && _goShot === shot) el.textContent = t; };
+  shot.saving = (async () => {
+    try {
+      // Cloudinary, not IndexedDB: the opponent and judge have to be able to see it.
+      const url = await uploadClipToCloudinary(shot.file, pct => label(pct === 100 ? 'Processing…' : `Saving clip ${pct}%`));
+      const game = S.games.find(g => g.id === shot.recordId);
+      if (game) { game.clipUrl = url; save(); }
+      shot.saved = true;
+      return true;
+    } catch (e) {
+      label('Change shot');
+      toast(e.message || 'Clip upload failed. Check your connection and try again.', 'err');
+      return false;
+    } finally { shot.saving = null; }
+  })();
+  return shot.saving;
+}
+
+// Close: the first tap saves a picked clip, then leaves. A second tap while it's
+// still uploading leaves right away and lets the upload finish behind the scenes.
+async function goClose() {
+  const id = S.live?.id;
+  if (!_goShot?.saving && !(await _goSaveClip())) return;
+  if (S.live?.id === id && S.live?.over && !_gameOverDismissed) dismissLiveGameOver();
+}
+
+// The other rider's rematch ask, if one is waiting.
+function _goRematchInvite(oppId) {
+  return (S.liveInvites || []).find(i => i.role !== 'judge' && i.status === 'pending' && i.toId === currentUser?.id && i.fromId === oppId);
+}
+
+async function goRematch(btn) {
+  const g = S.live;
+  if (!g?.over || !currentUser) return;
+  const oppId = g.p1 === currentUser.id ? g.p2 : g.p1;
+  btn.disabled = true;
+  const ok = await _goSaveClip();
+  btn.disabled = false;
+  if (!ok || S.live !== g && S.live?.id !== g.id) return;
+  const waiting = _goRematchInvite(oppId);
+  if (waiting) { acceptLiveInvite(waiting.id); return; }
+  resetLive();
+  setPickerValue('pp-lv-p1', currentUser.id);
+  setPickerValue('pp-lv-p2', oppId);
+  const resortEl = document.getElementById('lv-resort');
+  if (resortEl) resortEl.value = g.resort || '';
+  sendLiveInvite();
+}
+
+// What the card draws behind the scoreboard: the photo, or the clip's current frame.
+async function _goShotImage() {
+  if (!_goShot || _goShot.gameId !== _lastResult?.liveId) return null;
+  if (_goShot.kind === 'photo') return _cardImg(_goShot.url);
+  const v = document.querySelector('#go-shot video');
+  if (!v?.videoWidth) return null;
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  return c;
+}
+
+async function shareGameResult() {
   const r = _lastResult;
   if (!r) return;
   const winner = byId(r.winnerId), loser = byId(r.loserId);
   if (!winner || !loser) return;
+  const shot = await _goShotImage();
+  const variants = [
+    { id: 'callout', label: 'Call-out', draw: ctx => _drawCalloutCard(ctx, r, winner, loser) },
+    { id: 'sticker', label: 'Sticker', w: 1000, h: STICKER_H, draw: ctx => _drawStickerCard(ctx, r, winner, loser),
+      hint: 'Clear background. Copy it, then paste it onto your own clip.' },
+  ];
+  if (shot) variants.unshift({ id: 'photo', label: 'Your shot', draw: ctx => _drawShotCard(ctx, r, winner, loser, shot) });
   _openShareSheet({
     kind: 'result',
     title: 'Share Result',
     text: `${winner.name} beat ${loser.name} in a game of S-K-I on Slope Battles.`,
     url: _publicAppUrl(currentUser ? `ref=${encodeURIComponent(currentUser.id)}` : ''),
-    draw: ctx => _drawResultCard(ctx, r, winner, loser),
+    variants,
   });
 }
 
 function showMatchCancelled() {
   const g = S.live;
-  const p1 = byId(g.p1), p2 = byId(g.p2);
   const isJudgeLeft = !!g.cancelledByJudge;
   const isRefresh = g.cancelledReason === 'refresh';
-  const leaverId = g.cancelledByJudge || g.cancelledBy;
-  const leaverName = byId(leaverId)?.name || (isJudgeLeft ? 'The judge' : 'A player');
-  const icon = isJudgeLeft ? '<svg class="icon icon-scale"><use href="#i-scale"/></svg>' : '🏃';
-  const heading = isJudgeLeft
-    ? (isRefresh ? 'JUDGE DISCONNECTED' : 'JUDGE LEFT')
-    : (isRefresh ? 'PLAYER DISCONNECTED' : 'PLAYER LEFT');
-  const subline = isRefresh
-    ? `${leaverName} refreshed or closed the app — no result recorded.`
-    : `${leaverName} chose to leave the game — no result recorded.`;
-  document.getElementById('live-over-section').style.display = 'block';
+  const leaverName = byId(g.cancelledByJudge || g.cancelledBy)?.name || (isJudgeLeft ? 'The judge' : 'A player');
+  const over = document.getElementById('live-over-section');
+  over.style.display = 'block';
   const abandonBtn = document.getElementById('abandon-btn');
   if (abandonBtn) abandonBtn.style.display = 'none';
-  patchHtml(document.getElementById('live-over-section'), `
-    <div class="game-over-banner" style="position:relative;">
-      <button onclick="dismissLiveGameOver()" style="position:absolute;top:10px;right:12px;background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;line-height:1;padding:4px;"><svg class="icon icon-close"><use href="#i-close"/></svg></button>
-      <h2 style="color:var(--danger);">${icon} ${heading}</h2>
-      <p style="font-size:17px;font-weight:700;margin-bottom:4px;">${leaverName} ${isRefresh ? 'disconnected' : 'left the match'}</p>
-      <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px;">${subline} Ratings are unchanged.</p>
-      <div style="background:rgba(0,0,0,0.2);border-radius:var(--radius-sm);padding:12px 16px;font-size:13px;margin-bottom:18px;">
-        ${p1 ? `<span style="font-weight:700;">${p1.name}</span>` : ''}
-        <span style="color:var(--text-muted);"> vs </span>
-        ${p2 ? `<span style="font-weight:700;">${p2.name}</span>` : ''}
-        <span style="color:var(--text-muted);font-size:11.5px;margin-left:8px;">— result voided</span>
-      </div>
-      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button class="btn btn-primary" onclick="dismissLiveGameOver()">Back to Play</button>
-      </div>
-    </div>`);
-  _gameOverIn(document.getElementById('live-over-section'));
+  patchHtml(over, `
+    <div class="go"><div class="go-void">
+      <h2>${escHtml(leaverName)} ${isRefresh ? 'disconnected' : 'left the match'}</h2>
+      <p>${escHtml(byId(g.p1)?.name || 'Player 1')} vs ${escHtml(byId(g.p2)?.name || 'Player 2')} doesn't count. Ratings stay the same.</p>
+      <button type="button" class="btn btn-primary btn-lg" onclick="dismissLiveGameOver()">Back to Play</button>
+    </div></div>`);
 }
 // Keep old name as alias for callers
 function showJudgeCancelled() { showMatchCancelled(); }
 
-let _ratingRevealFor = null; // live game id whose rating reveal already played
+// Scoreboard footer text, shared by the screen and the cards.
+function _goHow(r, loser) {
+  if (r.forfeit) return `${_goFirst(loser.name)} left the match`;
+  const t = r.tricks[LETTERS.length - 1];
+  return t ? `Won with ${t}` : 'S-K-I match';
+}
+function _goWhere(r) { return r.resort || new Date(r.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+
+let _ratingRevealFor = null; // live game id whose win celebration already played
 function showGameOver(winnerId, loserId, game) {
   const winner = byId(winnerId), loser = byId(loserId);
   if (!winner||!loser) return;
-  const _amPlayer = currentUser && (currentUser.id === winnerId || currentUser.id === loserId);
-  if (_amPlayer) {
-    const rd = S.live?.ratingDelta;
-    if (rd && _ratingRevealFor !== S.live.id) {
-      _ratingRevealFor = S.live.id;
-      showRatingAnim(winner, loser, { player1EndRating: rd.winnerNew, player2EndRating: rd.loserNew, winnerDelta: rd.winnerDelta, loserDelta: rd.loserDelta });
-    }
-  }
-  const rd = S.live?.ratingDelta;
+  const g = S.live, me = currentUser?.id;
+  const amPlayer = me === winnerId || me === loserId, lost = me === loserId;
+  const rd = g?.ratingDelta;
   const hasRatings = rd && winner.gamesPlayed >= 3 && loser.gamesPlayed >= 3;
-  _lastResult = {
-    winnerId, loserId, rd: hasRatings ? rd : null, ts: Date.now(),
-    letters: { ...(S.live?.letters || {}), [loserId]: LETTERS.length },
-    resort: S.live?.resort || '', forfeit: S.live?.forfeitBy === loserId,
+  const r = _lastResult = {
+    liveId: g?.id, winnerId, loserId, ts: game?.date ? (+new Date(game.date) || Date.now()) : Date.now(),
+    letters: { ...(g?.letters || {}), [loserId]: LETTERS.length },
+    tricks: g?.letterTricks?.[loserId] || [],
+    handicap: g?.handicap?.higherId === loserId ? g.handicap.hcap : 0,
+    resort: g?.resort || '', forfeit: g?.forfeitBy === loserId,
   };
-  const ratingLine = hasRatings
-    ? `<div style="display:flex;justify-content:center;gap:28px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
-        <div style="text-align:center;">
-          <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px;">Rating</div>
-          <div style="font-weight:700;font-size:13px;margin-top:2px;" class="rc-pos">+${rd.winnerDelta} → ${fmt(winner.rating)}</div>
-        </div>
-        <div style="text-align:center;">
-          <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px;">Rating</div>
-          <div style="font-weight:700;font-size:13px;margin-top:2px;" class="rc-neg">${rd.loserDelta} → ${fmt(loser.rating)}</div>
-        </div>
-      </div>`
-    : `<div style="margin-top:12px;font-size:11.5px;color:var(--text-muted);text-align:center;">Play more games to unlock ratings</div>`;
-  document.getElementById('live-over-section').style.display='block';
+  if (me === winnerId && rd && _ratingRevealFor !== g.id) {
+    _ratingRevealFor = g.id;
+    if (!_REDUCED_MOTION) setTimeout(() => fireRatingCelebration(rd.winnerDelta), 700);
+  }
+
+  const first = p => escHtml(_goFirst(p.name));
+  const headline = !amPlayer ? `${first(winner)} beat ${first(loser)}.`
+    : r.forfeit ? (lost ? 'You left the match.' : `${first(loser)} left. You win.`)
+    : lost ? `${first(winner)} got you.` : `You beat ${first(loser)}.`;
+
+  // Stats follow the viewer; a judge sees the winner's.
+  const hero = lost ? loser : winner, other = lost ? winner : loser;
+  const delta = rd ? (lost ? rd.loserDelta : rd.winnerDelta) : 0;
+  const met = S.games.filter(x => (x.winnerId === hero.id && x.loserId === other.id) || (x.winnerId === other.id && x.loserId === hero.id));
+  if (game?.id && !met.some(x => x.id === game.id)) met.push({ id: game.id, winnerId, loserId });
+  const heroWins = met.filter(x => x.winnerId === hero.id).length;
+  const stat = (label, val, cls = '', attrs = '') => `<div class="go-stat"><div>${label}</div><b class="${cls}" ${attrs}>${val}</b></div>`;
+  const stats = (hasRatings
+    ? stat('Rating', fmt(lost ? rd.loserNew : rd.winnerNew)) + stat('This match', fmtDelta(delta), `go-delta ${delta < 0 ? 'down' : 'up'}`, `data-to="${delta}"`)
+    : stat('Rating', 'Not yet rated'))
+    + stat(`${amPlayer ? 'You' : first(hero)} vs ${first(other)}`, `${heroWins}–${met.length - heroWins}`);
+
+  const row = (p, won) => {
+    const n = Math.min(LETTERS.length, r.letters[p.id] || 0);
+    return `<div class="go-row ${won ? 'won' : ''}"><span class="nm">${escHtml(p.name)}</span><span class="go-tiles" role="img" aria-label="${n ? LETTERS.slice(0, n).join(' ') : 'No letters'}">${LETTERS.map((L, i) => `<span class="go-tile ${i < n ? 'on' : ''}">${L}</span>`).join('')}</span></div>`;
+  };
+
+  // No rematch for a judge or a bracket match. A waiting ask from the other rider wins.
+  const canRematch = amPlayer && g?.tournamentId == null;
+  const asked = canRematch && _goRematchInvite(other.id);
+  const share = main => `<button type="button" class="go-btn ${main ? 'primary' : ''}" onclick="shareGameResult()">Share</button>`;
+  const again = main => canRematch
+    ? `<button type="button" class="go-btn ${main ? 'primary' : ''}" onclick="goRematch(this)">${asked ? 'Accept rematch' : 'Rematch'}</button>`
+    : `<button type="button" class="go-btn" onclick="goClose()">Done</button>`;
+  const actions = asked || (lost && canRematch) ? again(true) + share(false) : share(true) + again(false);
+
+  const over = document.getElementById('live-over-section');
+  over.style.display = 'block';
   const abandonBtn = document.getElementById('abandon-btn');
   if (abandonBtn) abandonBtn.style.display = 'none';
-  patchHtml(document.getElementById('live-over-section'), `
-    <div class="game-over-banner" style="position:relative;">
-      <button onclick="dismissLiveGameOver()" style="position:absolute;top:10px;right:12px;background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;line-height:1;padding:4px;"><svg class="icon icon-close"><use href="#i-close"/></svg></button>
-      <h2><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> GAME OVER!</h2>
-      <p style="font-size:20px;font-weight:800;margin-bottom:4px;">${pLink(winner.id, winner.name)} wins!</p>
-      <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px;">${S.live?.forfeitBy === loserId ? `${pLink(loser.id, loser.name)} abandoned the game` : `${pLink(loser.id, loser.name)} spells S·K·I`}</p>
-      ${ratingLine}
-      <div style="display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap;">
-        <button class="btn btn-primary" onclick="shareGameResult()">
-          <svg class="icon icon-upload"><use href="#i-upload"/></svg> Share Result
-        </button>
-        <button class="btn btn-ghost btn-sm" id="lv-submit-btn" data-keep="${S.live?.id || ''}" onclick="submitLiveClipAndReset()">New Game</button>
+  patchHtml(over, `
+    <div class="go">
+      <div class="go-shot" id="go-shot" data-keep="${g?.id || ''}">${_goShotHtml()}</div>
+      <button type="button" class="go-chip close" onclick="goClose()" aria-label="Close"><svg class="icon icon-close"><use href="#i-close"/></svg></button>
+      <div class="go-bug">
+        ${row(winner, true)}${row(loser, false)}
+        <div class="go-foot"><span>${escHtml(_goHow(r, loser))}</span><span>${escHtml(_goWhere(r))}</span></div>
       </div>
-      <div style="margin-top:20px;text-align:left;">
-        <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;"><svg class="icon icon-video"><use href="#i-video"/></svg> Attach a Video Clip</div>
-        <div class="clip-box" id="lv-clip-box" data-keep="${S.live?.id || ''}" style="background:rgba(0,0,0,0.2);">
-          <div class="clip-box-inner">
-              <input type="hidden" id="lv-clip-url">
-              <label class="btn btn-outline" style="cursor:pointer;">
-                Choose File <input type="file" id="lv-clip-file" accept="video/*" style="display:none;" onchange="handleClipFile('lv',this)">
-              </label>
-          </div>
-          <div id="lv-clip-preview" style="display:none;margin-top:12px;"></div>
-        </div>
+      <div class="go-body">
+        <h2>${asked ? `${first(other)} wants a rematch.` : headline}</h2>
+        <div class="go-stats">${stats}</div>
       </div>
+      <div class="go-actions">${actions}</div>
     </div>`);
-  _gameOverIn(document.getElementById('live-over-section'));
-}
-
-async function submitLiveClipAndReset() {
-  const btn = document.getElementById('lv-submit-btn');
-  const resetBtnLabel = () => { if (btn) { btn.disabled = false; btn.textContent = 'New Game'; } };
-  let clipUrl;
-  try {
-    if (btn) btn.disabled = true;
-    // Upload to Cloudinary (same path as Explore posts) rather than IndexedDB —
-    // an idb: reference only ever resolves on the uploader's own device, so
-    // the opponent/judge viewing this game's history would see a blank video.
-    clipUrl = await resolveClipValue('lv', pct => {
-      if (btn) btn.textContent = pct === 100 ? 'Processing…' : `Uploading clip… ${pct}%`;
-    });
-  } catch (e) {
-    resetBtnLabel();
-    toast(e.message || 'Clip upload failed — check your connection and try again', 'err');
-    return;
-  }
-  resetBtnLabel();
-
-  if (clipUrl && S.live?._game) {
-    // Attach the clip to the already-committed game
-    const game = S.games.find(g => g.id === S.live._game.id);
-    if (game) { game.clipUrl = clipUrl; save(); }
-  }
-  clearClip('lv');
-  resetLive();
+  _gameOverIn(over);
 }
 
 function _resetLiveUI() {
@@ -13553,31 +13698,47 @@ const CARD_FONT = "'Inter Tight', 'Inter', -apple-system, sans-serif";
 let _shareCard = null;    // { kind, title, text, url, blob, objUrl } for the open sheet
 let _shareCardGen = 0;    // a newer open supersedes a slower render still in flight
 
+// opts.draw paints one card; opts.variants offers several styles to switch between.
 async function _openShareSheet(opts) {
-  const gen = ++_shareCardGen;
-  if (_shareCard?.objUrl) URL.revokeObjectURL(_shareCard.objUrl);
-  _shareCard = { ...opts, blob: null, objUrl: null };
-  const img = document.getElementById('share-preview-img');
-  const btn = document.getElementById('share-primary-btn');
+  _shareCard = { ...opts, blob: null, objUrl: _shareCard?.objUrl || null };
   document.getElementById('share-sheet-title').textContent = opts.title;
-  img.classList.remove('ready'); img.removeAttribute('src');
-  btn.disabled = true;
   // The native share sheet already offers Save Image; only desktop needs its own.
   document.getElementById('share-save-row').style.display = (_isNativeApp() || navigator.canShare) ? 'none' : '';
+  document.getElementById('share-copy-img-row').style.display = (opts.variants && navigator.clipboard?.write && window.ClipboardItem) ? '' : 'none';
+  document.getElementById('share-styles').innerHTML = (opts.variants || [])
+    .map((v, i) => `<button type="button" onclick="_shareStyle(${i})">${v.label}</button>`).join('');
   document.getElementById('share-sheet').classList.add('open');
   document.getElementById('share-sheet-overlay').classList.add('open');
   _lockPage('share');
   enableDrawerDrag(document.getElementById('share-sheet-drag'), document.getElementById('share-sheet'), closeShareSheet, 'translateX(-50%)');
+  await _shareStyle(0);
+}
+
+async function _shareStyle(i) {
+  const gen = ++_shareCardGen;
+  const c = _shareCard;
+  if (!c) return;
+  const v = c.variants ? c.variants[i] : { id: '', draw: c.draw };
+  const img = document.getElementById('share-preview-img');
+  const btn = document.getElementById('share-primary-btn');
+  const box = document.getElementById('share-preview');
+  document.querySelectorAll('#share-styles button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+  document.getElementById('share-hint').textContent = v.hint || '';
+  box.classList.toggle('sticker', v.id === 'sticker');
+  if (c.objUrl) URL.revokeObjectURL(c.objUrl);
+  Object.assign(c, { style: v.id, blob: null, objUrl: null });
+  img.classList.remove('ready'); img.removeAttribute('src');
+  btn.disabled = true;
   try {
-    const blob = await _renderShareCard(opts.draw);
+    const blob = await _renderShareCard(v.draw, v.w, v.h);
     if (gen !== _shareCardGen) return;
-    _shareCard.blob = blob;
-    _shareCard.objUrl = URL.createObjectURL(blob);
+    c.blob = blob;
+    c.objUrl = URL.createObjectURL(blob);
     img.onload = () => {
       img.classList.add('ready');
       if (MO) MO.animate(img, { opacity:[0, 1], scale:[0.97, 1] }, SPRING_UI).then(() => _moClear(img));
     };
-    img.src = _shareCard.objUrl;
+    img.src = c.objUrl;
     btn.disabled = false;
   } catch (e) {
     console.warn('share card render failed', e);
@@ -13594,7 +13755,7 @@ function closeShareSheet() {
 
 function _shareCardTrack(channel) {
   const c = _shareCard;
-  track('share_card_shared', { card: c.kind, channel, has_image: !!c.blob });
+  track('share_card_shared', { card: c.kind, style: c.style || '', channel, has_image: !!c.blob });
   if (c.kind === 'invite') track('invite_link_shared', { channel });
 }
 
@@ -13646,6 +13807,15 @@ function shareCardSave() {
   _shareCardTrack('download');
 }
 
+// A copied sticker pastes straight onto an Instagram Story.
+function shareCardCopyImage() {
+  const c = _shareCard;
+  if (!c?.blob) return;
+  navigator.clipboard.write([new ClipboardItem({ 'image/png': c.blob })])
+    .then(() => { toast('Copied. Paste it onto your Story.', 'ok'); _shareCardTrack('copy_image'); })
+    .catch(() => toast('Could not copy the image. Use Share instead.', 'err'));
+}
+
 function shareCardCopyLink() {
   const c = _shareCard;
   if (!c) return;
@@ -13664,12 +13834,12 @@ function _blobToBase64(blob) {
   });
 }
 
-async function _renderShareCard(draw) {
+async function _renderShareCard(draw, w = CARD_W, h = CARD_H) {
   // Canvas text needs the web fonts loaded first, or it silently falls back.
-  await Promise.all(['800 100px "Inter Tight"', '700 100px "Inter Tight"', '500 40px "Inter"', '600 40px "Inter"']
+  await Promise.all(['900 100px "Inter Tight"', '800 100px "Inter Tight"', '700 100px "Inter Tight"', '500 40px "Inter"', '600 40px "Inter"']
     .map(f => document.fonts?.load(f).catch(() => {})));
   const canvas = document.createElement('canvas');
-  canvas.width = CARD_W; canvas.height = CARD_H;
+  canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d');
   await draw(ctx);
   return new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('toBlob failed')), 'image/png'));
@@ -13779,98 +13949,127 @@ async function _cardFrame(ctx, rightLabel) {
   ctx.textAlign = 'left';
 }
 
-async function _drawResultCard(ctx, r, winner, loser) {
-  const date = new Date(r.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  await _cardFrame(ctx, date);
-  const meId = currentUser?.id;
-  const headline = meId === winner.id ? 'VICTORY' : meId === loser.id ? 'GG' : 'FINAL';
+// Logo lockup, left edge at x, centred on y. Returns its width.
+async function _cardMark(ctx, x, y, size, color, align = 'left') {
+  const logo = await _cardImg('assets/icon-192.png');
+  _cardFont(ctx, 800, size * 0.56);
+  const tw = ctx.measureText('Slope Battles').width, gap = size * 0.28, w = size + gap + tw;
+  if (align === 'right') x -= w;
+  if (logo) { ctx.save(); _cardRRect(ctx, x, y - size / 2, size, size, size * 0.24); ctx.clip(); ctx.drawImage(logo, x, y - size / 2, size, size); ctx.restore(); }
+  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('Slope Battles', x + size + gap, y + size * 0.03);
+  return w;
+}
 
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#ff3e7f';
-  _cardFont(ctx, 700, 32);
-  _cardSpaced(ctx, ('S·K·I DUEL' + (r.resort ? ` · ${r.resort}` : '')).toUpperCase().slice(0, 40), 80, 420, 5);
+// The score bug: same scoreboard as the gameover, with a logo tab on top.
+// 460 tall at w = 936 (tab 70 + rows 150 + 150 + footer 90), scales with w.
+async function _drawBug(ctx, x, y, w, r, winner, loser) {
+  const k = w / 936, tab = 70 * k, rowH = 150 * k, foot = 90 * k, by = y + tab;
+  ctx.fillStyle = '#0b0d10';
+  _cardFont(ctx, 800, 28 * k);
+  const tabW = ctx.measureText('Slope Battles').width + 112 * k; // logo 50 + gap 14 + 24 padding each side
+  _cardRRect(ctx, x + 28 * k, y, tabW, tab + 60 * k, 24 * k); ctx.fill();
+  await _cardMark(ctx, x + 52 * k, y + tab / 2 + 2 * k, 50 * k, '#f2f4f6');
 
-  ctx.fillStyle = '#f2f4f6';
-  _cardFont(ctx, 800, 210);
-  _cardSpaced(ctx, headline, 72, 620, -6);
-
-  ctx.fillStyle = 'rgba(242,244,246,0.62)';
-  const sub = `${winner.name} ${r.forfeit ? `wins — ${loser.name} left` : `beat ${loser.name}`}`;
-  ctx.fillText(_cardFitText(ctx, sub, CARD_W - 160, 600, 46), 80, 706);
-
-  // Matchup panel: one row per rider, winner first.
-  const px = 80, pw = CARD_W - 160, py = 790, rowH = 250;
-  ctx.fillStyle = 'rgba(255,255,255,0.045)';
-  _cardRRect(ctx, px, py, pw, rowH * 2, 44); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.09)'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.fillRect(px + 40, py + rowH - 1, pw - 80, 2);
-
-  const rows = [[winner, true], [loser, false]];
-  for (let i = 0; i < rows.length; i++) {
-    const [p, won] = rows[i];
-    const cy = py + rowH * i + rowH / 2;
-    await _cardAvatar(ctx, p, px + 110, cy, 66);
-    if (won) {
-      ctx.fillStyle = '#22e0c2';
-      ctx.beginPath(); ctx.arc(px + 160, cy + 48, 26, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#15191e'; ctx.lineWidth = 6; ctx.stroke();
-      ctx.fillStyle = '#07211c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      _cardFont(ctx, 800, 28); ctx.fillText('W', px + 160, cy + 49);
-      ctx.textAlign = 'left';
-    }
-    const t = tier(p.rating, p.gamesPlayed);
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#f2f4f6';
-    ctx.fillText(_cardFitText(ctx, p.name, 400, 700, 52, 34), px + 214, cy - 4);
-    const delta = r.rd ? (won ? r.rd.winnerDelta : r.rd.loserDelta) : null;
-    _cardFont(ctx, 600, 32, 'Inter, sans-serif');
-    ctx.fillStyle = t.color;
-    const tl = t.label;
-    ctx.fillText(tl, px + 214, cy + 46);
-    if (delta != null) {
-      const tw = ctx.measureText(tl + '  ').width;
-      ctx.fillStyle = delta >= 0 ? '#3ddc97' : '#ff5a5f';
-      ctx.fillText(`${delta >= 0 ? '+' : '−'}${Math.abs(delta)}`, px + 214 + tw, cy + 46);
-    }
-    // S · K · I tiles, earned letters lit.
-    const earned = Math.min(LETTERS.length, r.letters[p.id] || 0);
-    const tile = 62, gap = 12, tx0 = px + pw - 40 - (tile * 3 + gap * 2);
+  ctx.save();
+  _cardRRect(ctx, x, by, w, rowH * 2 + foot, 34 * k); ctx.clip();
+  ctx.fillStyle = '#0b0d10'; ctx.fillRect(x, by, w, rowH * 2 + foot);
+  ctx.fillStyle = '#1b2026'; ctx.fillRect(x, by, w, rowH);
+  const tile = 90 * k, gap = 12 * k, tx0 = x + w - 36 * k - (tile * 3 + gap * 2);
+  [[winner, true], [loser, false]].forEach(([p, won], i) => {
+    const cy = by + rowH * i + rowH / 2, n = Math.min(LETTERS.length, r.letters[p.id] || 0);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = won ? '#f2f4f6' : '#a7b0ba';
+    ctx.fillText(_cardFitText(ctx, p.name, tx0 - x - 80 * k, won ? 800 : 600, 62 * k, 44 * k), x + 44 * k, cy + 3 * k);
     LETTERS.forEach((L, j) => {
-      const tx = tx0 + j * (tile + gap), ty = cy - tile / 2;
-      _cardRRect(ctx, tx, ty, tile, tile, 16);
-      ctx.fillStyle = j < earned ? '#ff3e7f' : 'rgba(255,255,255,0.06)'; ctx.fill();
-      ctx.fillStyle = j < earned ? '#1a0610' : 'rgba(242,244,246,0.28)';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      _cardFont(ctx, 800, 34); ctx.fillText(L, tx + tile / 2, ty + tile / 2 + 2);
-      ctx.textAlign = 'left';
+      const tx = tx0 + j * (tile + gap);
+      _cardRRect(ctx, tx, cy - tile / 2, tile, tile, 15 * k);
+      ctx.fillStyle = j < n ? '#ff3e7f' : '#23292f'; ctx.fill();
+      ctx.fillStyle = j < n ? '#1a0610' : '#7d8792'; ctx.textAlign = 'center';
+      _cardFont(ctx, 800, 50 * k); ctx.fillText(L, tx + tile / 2, cy + 3 * k);
     });
-  }
+  });
+  const fy = by + rowH * 2;
+  ctx.fillStyle = '#22e0c2'; ctx.fillRect(x, fy, w, foot);
+  ctx.fillStyle = '#07211c'; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  const where = _cardFitText(ctx, _goWhere(r), w * 0.38, 700, 36 * k, 28 * k);
+  const whereW = ctx.measureText(where).width;
+  ctx.fillText(where, x + w - 44 * k, fy + foot / 2 + 2 * k);
+  ctx.textAlign = 'left';
+  ctx.fillText(_cardFitText(ctx, _goHow(r, loser), w - whereW - 124 * k, 700, 36 * k, 28 * k), x + 44 * k, fy + foot / 2 + 2 * k);
+  ctx.restore();
+}
 
-  // Hero stat: the sharer's own rating move, or the winner's when a judge/spectator shares.
-  ctx.textBaseline = 'alphabetic';
-  const heroP = meId === loser.id ? loser : winner;
-  const heroDelta = r.rd ? (heroP === winner ? r.rd.winnerDelta : r.rd.loserDelta) : null;
-  if (heroDelta != null) {
-    const before = heroP === winner ? r.rd.winnerNew - r.rd.winnerDelta : r.rd.loserNew - r.rd.loserDelta;
-    const after = heroP === winner ? r.rd.winnerNew : r.rd.loserNew;
-    ctx.fillStyle = 'rgba(242,244,246,0.5)';
-    _cardFont(ctx, 700, 30);
-    _cardSpaced(ctx, 'RATING', 80, 1420, 5);
-    ctx.fillStyle = heroDelta >= 0 ? '#3ddc97' : '#ff5a5f';
-    _cardFont(ctx, 800, 168);
-    _cardSpaced(ctx, `${heroDelta >= 0 ? '+' : '−'}${Math.abs(heroDelta)}`, 72, 1580, -4);
-    ctx.fillStyle = 'rgba(242,244,246,0.62)';
-    _cardFont(ctx, 600, 40, 'Inter, sans-serif');
-    ctx.fillText(`${fmt(before)}  →  ${fmt(after)}`, 80, 1652);
-  } else {
-    ctx.fillStyle = 'rgba(242,244,246,0.62)';
-    _cardFont(ctx, 700, 64);
-    ctx.fillText('Think you can beat us?', 80, 1520);
-    ctx.fillStyle = 'rgba(242,244,246,0.45)';
-    _cardFont(ctx, 500, 36, 'Inter, sans-serif');
-    ctx.fillText('Log a duel. Get rated. Climb the board.', 80, 1588);
+// Story card with the rider's own photo or clip frame. Everything sits above
+// Instagram's reply bar (bottom ~250px).
+async function _drawShotCard(ctx, r, winner, loser, shot) {
+  const s = Math.max(CARD_W / shot.width, CARD_H / shot.height), w = shot.width * s, h = shot.height * s;
+  ctx.fillStyle = '#0b0d10'; ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.drawImage(shot, (CARD_W - w) / 2, (CARD_H - h) / 2, w, h);
+  await _drawBug(ctx, 72, 1120, CARD_W - 144, r, winner, loser);
+  const url = PUBLIC_APP_URL.replace(/^https:\/\//, '').replace(/\/$/, '');
+  _cardFont(ctx, 700, 34);
+  const uw = ctx.measureText(url).width + 56;
+  ctx.fillStyle = '#0b0d10'; _cardRRect(ctx, (CARD_W - uw) / 2, 1604, uw, 62, 31); ctx.fill();
+  ctx.fillStyle = '#f2f4f6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(url, CARD_W / 2, 1637); ctx.textAlign = 'left';
+}
+
+// Just the bug on a clear background, for riders who post their own clip.
+const STICKER_H = 500;
+async function _drawStickerCard(ctx, r, winner, loser) { await _drawBug(ctx, 20, 12, 960, r, winner, loser); }
+
+// Greedy wrap; the last line is ellipsized if the text still doesn't fit.
+function _cardWrap(ctx, text, maxW, maxLines) {
+  const lines = [''];
+  for (const word of String(text).split(/\s+/)) {
+    const cur = lines[lines.length - 1], next = cur ? `${cur} ${word}` : word;
+    if (!cur || ctx.measureText(next).width <= maxW || lines.length === maxLines) lines[lines.length - 1] = next;
+    else lines.push(word);
   }
+  return lines.map(l => {
+    if (ctx.measureText(l).width <= maxW) return l;
+    while (l.length > 1 && ctx.measureText(l + '…').width > maxW) l = l.slice(0, -1);
+    return l.trimEnd() + '…';
+  });
+}
+
+// Call-out poster: the loser spelled S, K, I, and the trick behind each letter.
+// Pink when the winner (or judge) shares it, dark when the loser does.
+async function _drawCalloutCard(ctx, r, winner, loser) {
+  const mine = currentUser?.id === loser.id;
+  const bg = mine ? '#0b0d10' : '#ff3e7f', ink = mine ? '#f2f4f6' : '#1a0610';
+  const x = 64, w = CARD_W - 128, top = 578, rowH = 300, size = 356;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(_cardFitText(ctx, _goFirst(loser.name), w, 900, 178, 96), x - 6, 372);
+  _cardFont(ctx, 900, 178); ctx.fillText('spelled', x - 6, 530);
+  LETTERS.forEach((L, i) => {
+    const y = top + i * rowH, mid = y + rowH / 2 + 3;
+    ctx.fillRect(x, y, w, 6);
+    ctx.textBaseline = 'alphabetic';
+    _cardFont(ctx, 900, size);
+    ctx.fillText(L, x - 4, mid + size * 0.364);
+    const trick = r.tricks[i] || (i < r.handicap ? 'Handicap' : r.forfeit ? 'Left the match' : '');
+    if (!trick) return;
+    // Long combos step the type down before anything gets cut off.
+    let fs = 70, lines;
+    for (;; fs -= 6) {
+      _cardFont(ctx, 700, fs);
+      lines = _cardWrap(ctx, trick, w - 368, fs > 58 ? 2 : 3);
+      if (fs <= 52 || !lines.some(l => l.endsWith('…'))) break;
+    }
+    ctx.textBaseline = 'middle';
+    lines.forEach((l, j) => ctx.fillText(l, x + 368, mid + (j - (lines.length - 1) / 2) * fs * 1.12));
+  });
+  const fy = top + rowH * 3;
+  ctx.fillRect(x, fy, w, 6);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(_cardFitText(ctx, `${_goFirst(winner.name)} wins`, 540, 700, 42, 32), x, fy + 58);
+  const date = new Date(r.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  ctx.fillText(_cardFitText(ctx, r.resort ? `${r.resort}, ${date}` : date, 540, 700, 42, 30), x, fy + 112);
+  await _cardMark(ctx, CARD_W - 64, fy + 86, 68, ink, 'right');
 }
 
 let _qrLib = null;
@@ -18540,12 +18739,12 @@ function showRatingAnim(winner, loser, game) {
       <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:center;">
         <div class="ra-card${wD>=15?' tier3-glow':''}">
           <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;"><svg class="icon icon-trophy"><use href="#i-trophy"/></svg> ${escHtml(winner.name)}</div>
-          <div class="ra-delta win">+<span class="ra-count" data-to="${wD}">${wD}</span></div>
+          <div class="ra-delta win"><span class="ra-count" data-to="${wD}">${fmtDelta(wD)}</span></div>
           <div style="margin-top:8px;font-size:13px;color:var(--text-muted);">Now <span style="color:var(--primary);font-weight:700;">${wNew}</span></div>
         </div>
         <div class="ra-card loser">
           <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;">${escHtml(loser.name)}</div>
-          <div class="ra-delta loss">${lD}</div>
+          <div class="ra-delta loss">${fmtDelta(lD)}</div>
           <div style="margin-top:8px;font-size:13px;color:var(--text-muted);">Now <span style="color:var(--text-primary);font-weight:700;">${lNew}</span></div>
         </div>
       </div>
@@ -18572,10 +18771,9 @@ function _countUp(node) {
   const to = Number(node.dataset.to) || 0, start = performance.now(), dur = 600;
   const step = (now) => {
     const t = Math.min(1, (now - start) / dur);
-    node.textContent = Math.round(to * (1 - Math.pow(1 - t, 3)));
+    node.textContent = fmtDelta(Math.round(to * (1 - Math.pow(1 - t, 3))), to < 0);
     if (t < 1) requestAnimationFrame(step);
   };
-  node.textContent = '0';
   requestAnimationFrame(step);
 }
 
