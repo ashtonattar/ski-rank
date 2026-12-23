@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireAuth, requireNonEmptyString, HttpsError } = require('./validate');
+const { requireAuth, requireId, HttpsError } = require('./validate');
 const { resolveCallerPlayerId } = require('./identity');
 const { strikePenalized } = require('./elo');
 
@@ -46,7 +46,7 @@ const { strikePenalized } = require('./elo');
 async function applyStrikePenaltyHandler(db, request) {
   const uid = requireAuth(request);
   const data = request.data || {};
-  const pendingId = requireNonEmptyString(data.pendingId, 'pendingId');
+  const pendingId = requireId(data.pendingId, 'pendingId');
 
   return db.runTransaction(async (tx) => {
     const callerId = await resolveCallerPlayerId(tx, db, uid);

@@ -16,6 +16,14 @@ function requireNonEmptyString(value, field) {
   return value;
 }
 
+// Ids become document paths, map keys and, in the client, inline handlers.
+function requireId(value, field) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+    throw new HttpsError('invalid-argument', `${field} is not a valid id.`);
+  }
+  return value;
+}
+
 function optionalString(value, fallback = '') {
   return typeof value === 'string' ? value : fallback;
 }
@@ -24,4 +32,4 @@ function optionalArray(value, fallback = []) {
   return Array.isArray(value) ? value : fallback;
 }
 
-module.exports = { requireAuth, requireNonEmptyString, optionalString, optionalArray, HttpsError };
+module.exports = { requireAuth, requireNonEmptyString, requireId, optionalString, optionalArray, HttpsError };

@@ -6,7 +6,7 @@ const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 
 initializeApp();
@@ -22,7 +22,9 @@ const { applyStrikePenaltyHandler } = require('./lib/applyStrikePenalty');
 const { reportPendingResultHandler } = require('./lib/reportPendingResult');
 const { cancelPendingResultHandler } = require('./lib/cancelPendingResult');
 const { acceptFriendRequestHandler, removeFriendHandler } = require('./lib/friends');
-const { deletePlayerHandler } = require('./lib/deletePlayer');
+const { deletePlayerHandler, isAdminRequest } = require('./lib/deletePlayer');
+const { socialActionHandler, publishPending, clearPending } = require('./lib/social');
+const { deleteClipFile, deletePlayerClipFiles } = require('./lib/cloudinary');
 const { signClipUploadHandler } = require('./lib/signClipUpload');
 const { sendPasswordResetHandler } = require('./lib/passwordReset');
 const { sendApns } = require('./lib/apns');
@@ -36,17 +38,40 @@ const { expireNotificationsJob, clipOfWeekJob } = require('./lib/housekeeping');
 const CLOUDINARY_API_KEY = defineSecret('CLOUDINARY_API_KEY');
 const CLOUDINARY_API_SECRET = defineSecret('CLOUDINARY_API_SECRET');
 
-exports.submitMatchResult = onCall((request) => submitMatchResultHandler(db, request));
-exports.applyStrikePenalty = onCall((request) => applyStrikePenaltyHandler(db, request));
-exports.reportPendingResult = onCall((request) => reportPendingResultHandler(db, request));
-exports.cancelPendingResult = onCall((request) => cancelPendingResultHandler(db, request));
+// The opponent's inbox reads state/global.pending, which only the server writes.
+// The result itself is already settled by then, so a failure is only logged.
+const settle = (handler) => async (request) => {
+  const result = await handler(db, request);
+  const pendingId = request.data && request.data.pendingId;
+  if (pendingId) await clearPending(db, pendingId).catch((e) => console.error('clearPending failed', e.message));
+  return result;
+};
+exports.submitMatchResult = onCall(settle(submitMatchResultHandler));
+exports.applyStrikePenalty = onCall(settle(applyStrikePenaltyHandler));
+exports.cancelPendingResult = onCall(settle(cancelPendingResultHandler));
+exports.reportPendingResult = onCall(async (request) => {
+  const result = await reportPendingResultHandler(db, request);
+  await publishPending(db, result.pendingId);
+  return result;
+});
+
+const CLOUDINARY = { secrets: [CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET] };
+const cloudinary = () => ({ apiKey: CLOUDINARY_API_KEY.value(), apiSecret: CLOUDINARY_API_SECRET.value() });
+
+// Clips, comments, likes and tournaments: every rider write to state/global.
+exports.socialAction = onCall(CLOUDINARY, (request) => socialActionHandler(db, request, {
+  del: FieldValue.delete(), isAdmin: isAdminRequest, deleteAsset: (url) => deleteClipFile(url, cloudinary())
+}));
 
 // Rollout step 8: cross-player writes the client can no longer make once
 // state/global.players stops being written.
 exports.acceptFriendRequest = onCall((request) => acceptFriendRequestHandler(db, request));
 exports.removeFriend = onCall((request) => removeFriendHandler(db, request));
-exports.deletePlayer = onCall((request) =>
-  deletePlayerHandler(db, request, { deleteAuthUser: (uid) => getAuth().deleteUser(uid) }));
+exports.deletePlayer = onCall(CLOUDINARY, (request) =>
+  deletePlayerHandler(db, request, {
+    deleteAuthUser: (uid) => getAuth().deleteUser(uid),
+    deleteClipFiles: (playerId) => deletePlayerClipFiles(playerId, cloudinary())
+  }));
 
 // Side track A: signs one Cloudinary clip upload, so the unsigned preset can go.
 exports.signClipUpload = onCall({ secrets: [CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET] }, (request) =>
@@ -80,6 +105,12 @@ async function nameOf(playerId) {
   return snap.exists ? (snap.data().name || '') : '';
 }
 
+// `fromName` on a client-written doc can say anything; a lock-screen push must
+// carry the sender's real name.
+async function realNames(d) {
+  return d ? { ...d, fromName: await nameOf(d.fromId) } : d;
+}
+
 async function deliver(msgs) {
   const deps = apns();
   await Promise.all(msgs.map((m) => pushToPlayer(db, m.to, m, deps)));
@@ -89,18 +120,22 @@ exports.registerPushToken = onCall((request) => registerPushTokenHandler(db, req
 exports.registerLiveActivityToken = onCall((request) => registerLiveActivityTokenHandler(db, request));
 
 exports.pushOnFriendRequest = onDocumentCreated({ document: 'friendRequests/{id}', secrets: APNS_SECRETS },
-  (e) => deliver(notify.friendRequestCreated(e.data && e.data.data())));
+  async (e) => deliver(notify.friendRequestCreated(await realNames(e.data && e.data.data()))));
 exports.pushOnLiveInvite = onDocumentCreated({ document: 'liveInvites/{id}', secrets: APNS_SECRETS },
-  (e) => deliver(notify.liveInviteCreated(e.data && e.data.data())));
+  async (e) => deliver(notify.liveInviteCreated(await realNames(e.data && e.data.data()))));
+exports.pushOnChallenge = onDocumentCreated({ document: 'challenges/{id}', secrets: APNS_SECRETS },
+  async (e) => deliver(notify.challengeCreated(await realNames(e.data && e.data.data()))));
+exports.pushOnChallengeAccepted = onDocumentUpdated({ document: 'challenges/{id}', secrets: APNS_SECRETS },
+  (e) => deliver(notify.challengeUpdated(e.data.before.data(), e.data.after.data())));
 exports.pushOnMessage = onDocumentCreated({ document: 'messages/{id}', secrets: APNS_SECRETS },
-  (e) => deliver(notify.messageCreated(e.data && e.data.data())));
+  async (e) => deliver(notify.messageCreated(await realNames(e.data && e.data.data()))));
 exports.pushOnPendingResult = onDocumentCreated({ document: 'pendingResults/{id}', secrets: APNS_SECRETS },
   async (e) => {
     const p = e.data && e.data.data();
     if (p) await deliver(notify.pendingResultCreated(p, await nameOf(p.reporterId)));
   });
 
-// Challenges, tournament invites, clip likes and comments all live on state/global.
+// Tournament invites, clip likes and comments all live on state/global.
 exports.pushOnGlobalChange = onDocumentUpdated({ document: 'state/global', secrets: APNS_SECRETS },
   async (e) => {
     const posterOf = async (itemId, after) => {

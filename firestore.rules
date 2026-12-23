@@ -19,7 +19,7 @@ service cloud.firestore {
 
     // Keep in sync with ADMIN_EMAILS in index.html.
     function isAdmin() {
-      return isSignedIn() && request.auth.token.email == 'ashtonattar@gmail.com';
+      return isSignedIn() && request.auth.token.get('email', '') == 'ashtonattar@gmail.com';
     }
 
     // True if the caller IS player `pid`. Player ids are not auth uids in
@@ -44,78 +44,53 @@ service cloud.firestore {
         otherId in get(/databases/$(database)/documents/blocks/$(ownerId)).data.get('blocked', []);
     }
 
+    // Text a rider typed: a string, capped, with no markup. The client escapes
+    // too; this keeps a tampered client from storing HTML for others to render.
+    function plainText(v, max) {
+      return v is string && v.size() <= max && !v.matches('(?s).*[<>\\\\"`].*');
+    }
+    // Set by the deletePlayer callable. A deleted account's token lives up to an
+    // hour, so a second signed-in phone could otherwise write the profile back.
+    function notDeleted() {
+      return !exists(/databases/$(database)/documents/deletedAccounts/$(request.auth.uid));
+    }
+    function cappedText(v, max) {
+      return v is string && v.size() <= max;
+    }
+
     // ── state/global ──────────────────────────────────────────────────────
-    // Almost everything lives in this one document (players, games, chat,
-    // reports, tournaments, etc.), written via targeted arrayUnion updates
-    // or a debounced merge:true save() from any signed-in user. Firestore
-    // rules can't cheaply distinguish "which field changed" inside one big
-    // document, so this can't fully replicate per-field admin-only checks
-    // (e.g. "only an admin may flip a report's status") without splitting
-    // admin-controlled data into its own collection — a bigger app change.
-    //
-    // What this DOES enforce: only signed-in users can write at all (closes
-    // fully anonymous read/write), and non-admins can't touch the arrays the
-    // backend migration moved out (below).
+    // Shared feed data: clips, comments, likes, tournaments, and the display
+    // copy of pending results. Locked 2026-12-22: any signed-in user used to be
+    // able to overwrite or wipe all of it. Riders now change it only through
+    // the socialAction / reportPendingResult / submitMatchResult callables,
+    // which check who owns what. Reports and challenges moved to their own
+    // private collections (below), since this doc is publicly readable.
     match /state/global {
-      allow read: if true; // public leaderboard/preview, no PII beyond what's shown
-
-      // Rollout step 8c. players/games/messages/friendRequests now live in
-      // their own collections, written by the owner (profile fields) or the
-      // Cloud Functions; index.html stopped writing these keys here in 8b
-      // (2ded7cb). Step 9 deleted the arrays from this doc; affectedKeys()
-      // (not keys()) kept merge saves working while they still sat here
-      // frozen, and now refuses any write that adds one back. Admin is
-      // exempt for the wipe tools' set().
-      //
-      // This replaces the old players/games guards (isDestructiveWipe and the
-      // playersChangeCount/gamesChangeCount bounds), which only limited how
-      // much of those arrays a write could change. It also closes the KNOWN
-      // GAP they documented: a client inflating its own rating in the array.
-      // Ratings are server-computed on players/ since step 7.
-      function touchesMigratedKeys() {
-        let keys = ['players', 'games', 'messages', 'friendRequests'];
-        return resource == null
-          ? request.resource.data.keys().hasAny(keys)
-          : request.resource.data.diff(resource.data).affectedKeys().hasAny(keys);
-      }
-
-      // A non-admin may only ever *append* their own report (submitReport()
-      // uses arrayUnion, so old entries are never touched by that call) —
-      // this stops a tampered client from filing a report that impersonates
-      // someone else via a forged reporterId/reporterName. Resolving or
-      // deleting an existing report (same-size or shrinking array) is
-      // admin-only, enforced by falling through to isAdmin() below.
-      function isValidReportsChange() {
-        let oldReports = (resource != null && 'reports' in resource.data) ? resource.data.reports : [];
-        let newReports = ('reports' in request.resource.data) ? request.resource.data.reports : [];
-        return newReports == oldReports ||
-          ( newReports.size() == oldReports.size() + 1 &&
-            newReports[newReports.size()-1].reporterId == request.auth.uid );
-      }
-
-      allow create, update: if isAdmin() ||
-        (isSignedIn() && !touchesMigratedKeys() && isValidReportsChange());
-      allow delete: if isAdmin(); // no client path deletes this doc
+      allow read: if true; // public leaderboard/Explore preview
+      allow write: if isAdmin();
     }
 
     // ── users/{uid} ────────────────────────────────────────────────────────
-    // Doc id is the Firebase Auth UID for accounts created normally. Legacy
-    // accounts (no Firebase Auth, rare fallback per PROJECT_STATUS.md) won't
-    // have a matching request.auth.uid and will be unable to write under
-    // these rules until they migrate on next successful login.
+    // Private: holds the rider's email. Public profile data is on players/.
+    // Until 2026-12-22 this was `read: if true`, which let anyone download
+    // every email (and old password hashes). Never widen it again.
     match /users/{uid} {
-      allow read: if true; // login-by-email lookup, public rider profiles
-      allow create: if isSignedIn() && request.auth.uid == uid;
-      allow update: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow read: if isAdmin() || callerIsPlayer(uid);
+      allow create: if isSignedIn() && request.auth.uid == uid && notDeleted() &&
+        !request.resource.data.keys().hasAny(['passwordHash', 'passwordSalt']);
+      allow update: if isAdmin() || (isSignedIn() && request.auth.uid == uid &&
+        !request.resource.data.keys().hasAny(['passwordHash', 'passwordSalt']));
+      allow delete: if isAdmin() || callerIsPlayer(uid);
     }
 
+    // ── deletedAccounts/{uid}: server-only marker, see notDeleted() ───────
+    match /deletedAccounts/{uid} { allow read, write: if false; }
+
     // ── usersPrivate/{uid} ────────────────────────────────────────────────
-    // Holds PII that must NOT be exposed by users/{uid}'s public read rule
-    // (birthYear for the signup age gate, and the email opt-in).
+    // birthYear (signup age gate) and the email opt-in.
     match /usersPrivate/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == uid && notDeleted();
       // The rider may flip only their email opt-in (Settings); birthYear stays
       // admin-only once written.
       allow update: if isAdmin() ||
@@ -123,6 +98,48 @@ service cloud.firestore {
          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailOptIn', 'emailOptInAt']) &&
          request.resource.data.emailOptIn is bool);
       allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // ── reports/{id} ──────────────────────────────────────────────────────
+    // Only an admin can read these: a reported rider must not see who did it.
+    match /reports/{reportId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if callerIsPlayer(request.resource.data.reporterId) &&
+        request.resource.data.keys().hasOnly(['id', 'reportedId', 'reportedName', 'reporterId',
+          'reporterName', 'reason', 'details', 'status', 'createdAt']) &&
+        request.resource.data.id == reportId &&
+        request.resource.data.status == 'open' &&
+        cappedText(request.resource.data.reportedId, 64) &&
+        cappedText(request.resource.data.reportedName, 80) &&
+        cappedText(request.resource.data.reporterName, 80) &&
+        cappedText(request.resource.data.reason, 60) &&
+        (request.resource.data.details == null || cappedText(request.resource.data.details, 500));
+    }
+
+    // ── challenges/{id} ───────────────────────────────────────────────────
+    // "Meet me at <resort> on <date>". Moved off the public state/global doc
+    // 2026-12-22: only the two riders may read one.
+    match /challenges/{challengeId} {
+      // Queried by fromId == me and toId == me, like messages/.
+      allow read: if isAdmin() ||
+        callerIsPlayer(resource.data.fromId) || callerIsPlayer(resource.data.toId);
+      allow create: if callerIsPlayer(request.resource.data.fromId) &&
+        request.resource.data.keys().hasOnly(['id', 'fromId', 'fromName', 'toId', 'toName', 'judgeId',
+          'judgeName', 'date', 'time', 'resort', 'message', 'status', 'createdAt']) &&
+        request.resource.data.id == challengeId &&
+        cappedText(request.resource.data.toId, 64) && request.resource.data.toId != '' &&
+        request.resource.data.toId != request.resource.data.fromId &&
+        request.resource.data.status == 'pending' &&
+        cappedText(request.resource.data.fromName, 80) &&
+        cappedText(request.resource.data.date, 10) &&
+        (request.resource.data.resort == null || cappedText(request.resource.data.resort, 120)) &&
+        (request.resource.data.message == null || cappedText(request.resource.data.message, 200)) &&
+        !blockedBy(request.resource.data.toId, request.resource.data.fromId);
+      allow update: if callerIsPlayer(resource.data.toId) && resource.data.status == 'pending' &&
+        request.resource.data.status == 'accepted' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() || resource == null ||
+        callerIsPlayer(resource.data.fromId) || callerIsPlayer(resource.data.toId);
     }
 
     // ── config/{doc} ──────────────────────────────────────────────────────
@@ -137,7 +154,11 @@ service cloud.firestore {
     // ── avatars/{uid} ──────────────────────────────────────────────────────
     match /avatars/{uid} {
       allow read: if true;
-      allow write: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if (isAdmin() || callerIsPlayer(uid)) &&
+        request.resource.data.keys().hasOnly(['url']) &&
+        request.resource.data.url is string && request.resource.data.url.size() < 400000 &&
+        request.resource.data.url.matches('data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]*');
+      allow delete: if isAdmin() || callerIsPlayer(uid);
     }
 
     // ── liveGames/{gameId} ─────────────────────────────────────────────────
@@ -145,17 +166,26 @@ service cloud.firestore {
     // match; anyone signed in may create one (gameId is derived from the
     // invite that started it, not user-chosen).
     match /liveGames/{gameId} {
-      allow read: if true;
-      allow create: if isSignedIn();
+      // Signed-in only: a running duel says where two riders are right now.
+      allow read: if isSignedIn();
+      allow create: if isAdmin() ||
+        callerIsPlayer(request.resource.data.get('p1', null)) ||
+        callerIsPlayer(request.resource.data.get('p2', null)) ||
+        callerIsPlayer(request.resource.data.get('judgeId', null));
       // callerIsPlayer(), not auth.uid == p1/p2/judgeId: those hold PLAYER
       // ids, so a legacy participant (player id != auth uid, e.g. mptze2pp/
       // mptzm7c0) had every saveLiveGame() update denied. Confirmed by the
       // step-6a emulator probe, fixed 2026-09-25. .get() because older docs
       // may lack judgeId, and callerIsPlayer() rejects null/''.
+      // Who is in the duel is fixed at creation: swapping p1/p2 later would let
+      // a participant pin a result on someone else.
       allow update: if isAdmin() ||
-        callerIsPlayer(resource.data.get('p1', null)) ||
-        callerIsPlayer(resource.data.get('p2', null)) ||
-        callerIsPlayer(resource.data.get('judgeId', null));
+        (request.resource.data.get('p1', null) == resource.data.get('p1', null) &&
+         request.resource.data.get('p2', null) == resource.data.get('p2', null) &&
+         request.resource.data.get('judgeId', null) == resource.data.get('judgeId', null) &&
+         (callerIsPlayer(resource.data.get('p1', null)) ||
+          callerIsPlayer(resource.data.get('p2', null)) ||
+          callerIsPlayer(resource.data.get('judgeId', null))));
       allow delete: if isAdmin(); // only the "Wipe Game Data" admin tool deletes these
 
       // Rollout step 6a forgery gate. submitMatchResult only records a live
@@ -191,6 +221,8 @@ service cloud.firestore {
         request.resource.data.status == 'pending' &&
         request.resource.data.members is list &&
         request.resource.data.members.size() <= 5 &&
+        cappedText(request.resource.data.get('fromName', ''), 80) &&
+        request.resource.data.size() <= 24 &&
         request.resource.data.members.hasAll([request.resource.data.fromId, request.resource.data.toId]) &&
         !blockedBy(request.resource.data.toId, request.resource.data.fromId);
       allow update: if callerIsPlayer(resource.data.toId) &&
@@ -310,33 +342,40 @@ service cloud.firestore {
           (!('friends' in request.resource.data)      || request.resource.data.friends == []);
       }
 
-      // Legacy self-heal create: myMissingRecord()/the _healPlayerDone heal
-      // (index.html:4303/4310) re-create a signed-in user's own players/{id}
-      // doc if it's ever found missing. For a normal Firebase-Auth account
-      // request.auth.uid == playerId already covers this. For a MIGRATED
-      // legacy account, playerId is still the old random uid() — there's no
-      // resource yet to read firebaseUid off (this is a create), so the only
-      // available proof of ownership is the create itself asserting
-      // firebaseUid == the caller's own real uid. This can't verify the
-      // *playerId* is genuinely theirs (rules have no way to check that on a
-      // brand-new doc) — someone could pre-create a stray players/{someId}
-      // doc claiming their own firebaseUid. Blast radius is bounded and
-      // self-correcting: locked fields still can't be seeded above default,
-      // and if that id later belongs to a real migrated legacy player, the
-      // migration script's own set() (Admin SDK, bypasses rules) overwrites
-      // it outright — this is not a merge, so a squatted doc doesn't survive
-      // the real migration write.
-      function claimsOwnFirebaseUid() {
-        return 'firebaseUid' in request.resource.data &&
-          request.resource.data.firebaseUid == request.auth.uid;
+      // Profile shape. Email is deliberately not here: this doc is public.
+      function validProfile() {
+        let d = request.resource.data;
+        return d.get('id', playerId) == playerId &&
+          plainText(d.get('name', ''), 60) &&
+          cappedText(d.get('bio', ''), 500) &&
+          cappedText(d.get('homeResort', ''), 120) &&
+          cappedText(d.get('location', ''), 120) &&
+          cappedText(d.get('instagram', ''), 60) &&
+          plainText(d.get('username', ''), 60) &&
+          d.get('riderType', 'skier') in ['skier', 'boarder'] &&
+          d.get('following', []) is list && d.get('following', []).size() <= 2000 &&
+          d.get('lastRead', {}) is map && d.get('lastRead', {}).size() <= 2000;
+      }
+      function profileKeys() {
+        return ['id', 'name', 'bio', 'homeResort', 'location', 'instagram', 'username', 'riderType',
+          'following', 'lastRead', 'onboarded', 'createdAt'];
       }
 
+      // Only the doc whose id is the caller's own auth uid, and only linked to
+      // that same uid. This used to also allow any missing id as long as the
+      // new doc named the caller in firebaseUid. That was a takeover hole:
+      // claiming a rider whose players doc didn't exist (or was deleted) made
+      // callerIsPlayer() true for them, DMs included. A legacy account whose
+      // doc goes missing needs an admin to restore it.
       allow create: if isAdmin() ||
-        (isSignedIn() &&
-         (request.auth.uid == playerId || claimsOwnFirebaseUid()) &&
-         lockedFieldsAtDefault());
+        (isSignedIn() && request.auth.uid == playerId && notDeleted() &&
+         request.resource.data.get('firebaseUid', request.auth.uid) == request.auth.uid &&
+         request.resource.data.keys().hasOnly(profileKeys().concat(['firebaseUid', 'rating', 'wins',
+           'losses', 'gamesPlayed', 'peakRating', 'logStrikes', 'badges', 'friends'])) &&
+         validProfile() && lockedFieldsAtDefault());
 
-      allow update: if isAdmin() || (isOwner() && !touchesLockedFields() && firebaseUidWriteIsValid());
+      allow update: if isAdmin() || (isOwner() && !touchesLockedFields() && firebaseUidWriteIsValid() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileKeys()) && validProfile());
 
       allow delete: if isAdmin(); // bulk-delete carve-out for the admin wipe tool (Plan Pass 1 finding #2)
     }
@@ -384,6 +423,9 @@ service cloud.firestore {
       // player id, which isn't their auth uid for legacy accounts (step 6a).
       allow create: if callerIsPlayer(request.resource.data.fromId) &&
         request.resource.data.toId is string && request.resource.data.toId != '' &&
+        cappedText(request.resource.data.get('text', ''), 4000) &&
+        cappedText(request.resource.data.get('fromName', ''), 80) &&
+        request.resource.data.size() <= 14 &&
         !blockedBy(request.resource.data.toId, request.resource.data.fromId);
       // UI refinement 21 (iMessage-style likes): the text stays immutable; the
       // only editable fields are likedBy, where each participant may only add
@@ -420,6 +462,9 @@ service cloud.firestore {
       allow create: if callerIsPlayer(request.resource.data.fromId) &&
         request.resource.data.status == 'pending' &&
         request.resource.data.toId is string && request.resource.data.toId != '' &&
+        cappedText(request.resource.data.get('fromName', ''), 80) &&
+        cappedText(request.resource.data.get('toName', ''), 80) &&
+        request.resource.data.size() <= 10 &&
         !blockedBy(request.resource.data.toId, request.resource.data.fromId);
       // Only the recipient may accept/decline, only while still pending, and
       // only the status field may change (mirrors acceptFriendRequest()/
@@ -492,6 +537,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /liveActivityTokens/{gameId} {
+      allow read, write: if false;
+    }
+
+    // Per-player daily counters for the socialAction callable.
+    match /actionQuotas/{playerId} {
       allow read, write: if false;
     }
 

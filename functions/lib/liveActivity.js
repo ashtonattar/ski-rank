@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireAuth, requireNonEmptyString, HttpsError } = require('./validate');
+const { requireAuth, requireId, requireNonEmptyString, HttpsError } = require('./validate');
 const { resolveCallerPlayerId } = require('./identity');
 
 /**
@@ -43,7 +43,7 @@ function duelState(g, names) {
 async function registerLiveActivityTokenHandler(db, request) {
   const uid = requireAuth(request);
   const data = request.data || {};
-  const gameId = requireNonEmptyString(data.gameId, 'gameId');
+  const gameId = requireId(data.gameId, 'gameId');
   const token = requireNonEmptyString(data.token, 'token');
   if (!/^[0-9a-f]{32,400}$/i.test(token)) throw new HttpsError('invalid-argument', 'token must be hex.');
   return db.runTransaction(async (tx) => {

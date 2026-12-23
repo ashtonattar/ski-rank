@@ -52,36 +52,37 @@ async function main() {
   const anon = testEnv.unauthenticatedContext().firestore();
   const g = (db) => db.doc('state/global');
 
-  // ── state/global: what index.html still writes after 8b must pass ──
-  await check('8b save() shape (no migrated keys, merge:true) succeeds', async () => {
-    await assertSucceeds(g(bob).set({ tournaments: [{ id: 't1', status: 'setup', rounds: '[]', matches: '[]' }], explore: [] }, { merge: true }));
+  // ── state/global: 2026-12-22 lock: no client writes at all, whatever the shape.
+  // Riders go through the socialAction callable (functions/lib/social.js) ──
+  await check('8b save() shape (no migrated keys, merge:true) refused', async () => {
+    await assertFails(g(bob).set({ tournaments: [{ id: 't1', status: 'setup', rounds: '[]', matches: '[]' }], explore: [] }, { merge: true }));
   });
-  await check('legacy account: same save succeeds', async () => {
-    await assertSucceeds(g(legacy).set({ tournaments: [] }, { merge: true }));
+  await check('legacy account: same save refused', async () => {
+    await assertFails(g(legacy).set({ tournaments: [] }, { merge: true }));
   });
-  await check('merge that re-sends the frozen arrays unchanged is allowed (no affected keys)', async () => {
-    await assertSucceeds(g(bob).set({ players: frozen.players, games: frozen.games }, { merge: true }));
+  await check('merge that re-sends the frozen arrays unchanged refused', async () => {
+    await assertFails(g(bob).set({ players: frozen.players, games: frozen.games }, { merge: true }));
   });
-  await check('challenges/pending/liveInvites arrayUnion succeed', async () => {
-    await assertSucceeds(g(bob).update({ challenges: arrayUnion({ id: 'c2', fromId: 'bob-uid', toId: 'x' }) }));
-    await assertSucceeds(g(bob).update({ pending: arrayUnion({ id: 'p1', winnerId: 'bob-uid', loserId: 'x' }) }));
-    await assertSucceeds(g(bob).update({ pending: arrayRemove({ id: 'p1', winnerId: 'bob-uid', loserId: 'x' }) }));
+  await check('challenges/pending/liveInvites arrayUnion refused', async () => {
+    await assertFails(g(bob).update({ challenges: arrayUnion({ id: 'c2', fromId: 'bob-uid', toId: 'x' }) }));
+    await assertFails(g(bob).update({ pending: arrayUnion({ id: 'p1', winnerId: 'bob-uid', loserId: 'x' }) }));
+    await assertFails(g(bob).update({ pending: arrayRemove({ id: 'p1', winnerId: 'bob-uid', loserId: 'x' }) }));
   });
-  await check('comments/likes/commentLikes dot-path updates succeed', async () => {
-    await assertSucceeds(g(bob).update({ 'comments.clip1': arrayUnion({ id: 'k1', text: 'sick' }) }));
-    await assertSucceeds(g(bob).update({ 'likes.clip1': arrayUnion('bob-uid') }));
-    await assertSucceeds(g(bob).update({ 'commentLikes.k1': arrayUnion('bob-uid') }));
+  await check('comments/likes/commentLikes dot-path updates refused', async () => {
+    await assertFails(g(bob).update({ 'comments.clip1': arrayUnion({ id: 'k1', text: 'sick' }) }));
+    await assertFails(g(bob).update({ 'likes.clip1': arrayUnion('bob-uid') }));
+    await assertFails(g(bob).update({ 'commentLikes.k1': arrayUnion('bob-uid') }));
   });
-  await check('_updateArrayField-style transaction on liveInvites succeeds', async () => {
+  await check('_updateArrayField-style transaction on liveInvites refused', async () => {
     const ref = g(bob);
-    await assertSucceeds(bob.runTransaction(async (tx) => {
+    await assertFails(bob.runTransaction(async (tx) => {
       const d = (await tx.get(ref)).data();
       tx.update(ref, { liveInvites: [...(d.liveInvites || []), { id: 'li1', fromId: 'bob-uid', toId: 'x', status: 'accepted' }] });
     }));
   });
-  await check('_purgeGlobalFor transaction (challenges/liveInvites/pending) succeeds', async () => {
+  await check('_purgeGlobalFor transaction (challenges/liveInvites/pending) refused', async () => {
     const ref = g(bob);
-    await assertSucceeds(bob.runTransaction(async (tx) => {
+    await assertFails(bob.runTransaction(async (tx) => {
       const d = (await tx.get(ref)).data();
       tx.update(ref, {
         challenges: d.challenges.filter((r) => r.fromId !== 'bob-uid' && r.toId !== 'bob-uid'),
@@ -89,8 +90,8 @@ async function main() {
       });
     }));
   });
-  await check('own report append succeeds, forged reporterId still fails', async () => {
-    await assertSucceeds(g(bob).update({ reports: arrayUnion({ id: 'r1', reporterId: 'bob-uid' }) }));
+  await check('reports append refused (reports/ collection now)', async () => {
+    await assertFails(g(bob).update({ reports: arrayUnion({ id: 'r1', reporterId: 'bob-uid' }) }));
     await assertFails(g(bob).update({ reports: arrayUnion({ id: 'r2', reporterId: 'carol-uid' }) }));
   });
 
@@ -135,8 +136,8 @@ async function main() {
 
   // ── state/global: doc missing (create) ──
   await testEnv.withSecurityRulesDisabled(async (ctx) => { await ctx.firestore().doc('state/global').delete(); });
-  await check('create without migrated keys succeeds', async () => {
-    await assertSucceeds(g(bob).set({ tournaments: [] }, { merge: true }));
+  await check('non-admin create refused', async () => {
+    await assertFails(g(bob).set({ tournaments: [] }, { merge: true }));
   });
   await testEnv.withSecurityRulesDisabled(async (ctx) => { await ctx.firestore().doc('state/global').delete(); });
   await check('create carrying a migrated key refused', async () => {

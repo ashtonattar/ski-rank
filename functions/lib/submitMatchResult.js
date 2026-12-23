@@ -1,9 +1,20 @@
 'use strict';
 
-const { requireAuth, requireNonEmptyString, optionalString, optionalArray, HttpsError } = require('./validate');
+const { requireAuth, requireId, optionalString, HttpsError } = require('./validate');
 const { calcRatings, START_RATING, strikePenalized } = require('./elo');
 const { checkBadgesServer } = require('./badges');
 const { resolveCallerPlayerId, hasPlayerJoined } = require('./identity');
+
+// The log is cosmetic but stored forever on a public doc: cap it, and keep only
+// the app's own sprite icons (index.html renders `icon` as markup).
+const ICON_RE = /^<svg class="icon[a-z0-9 -]*"><use href="#i-[a-z0-9-]+"\/><\/svg>$/;
+function cleanLiveLog(log) {
+  return (Array.isArray(log) ? log : []).slice(-300).filter((e) => e && typeof e === 'object').map((e) => ({
+    icon: typeof e.icon === 'string' && ICON_RE.test(e.icon) ? e.icon : '',
+    msg: String(e.msg ?? '').slice(0, 300),
+    ...(typeof e.time === 'string' || typeof e.time === 'number' ? { time: String(e.time).slice(0, 40) } : {})
+  }));
+}
 
 /**
  * Reads this player's games (both as winner and as loser) from the `games`
@@ -136,17 +147,17 @@ async function submitMatchResultHandler(db, request) {
   const uid = requireAuth(request);
   const data = request.data || {};
 
-  const gameId = requireNonEmptyString(data.gameId, 'gameId');
-  const winnerId = requireNonEmptyString(data.winnerId, 'winnerId');
-  const loserId = requireNonEmptyString(data.loserId, 'loserId');
+  const gameId = requireId(data.gameId, 'gameId');
+  const winnerId = requireId(data.winnerId, 'winnerId');
+  const loserId = requireId(data.loserId, 'loserId');
   if (winnerId === loserId) {
     throw new HttpsError('invalid-argument', 'winnerId and loserId must differ.');
   }
-  const payloadLiveLog = optionalArray(data.liveLog, []);
-  const payloadResort = optionalString(data.resort, '');
+  const payloadLiveLog = cleanLiveLog(data.liveLog);
+  const payloadResort = optionalString(data.resort, '').slice(0, 120);
   const payloadScore = optionalString(data.score, '');
-  const liveGameId = typeof data.liveGameId === 'string' && data.liveGameId ? data.liveGameId : null;
-  const pendingId = typeof data.pendingId === 'string' && data.pendingId ? data.pendingId : null;
+  const liveGameId = data.liveGameId ? requireId(data.liveGameId, 'liveGameId') : null;
+  const pendingId = data.pendingId ? requireId(data.pendingId, 'pendingId') : null;
 
   return db.runTransaction(async (tx) => {
     const callerId = await resolveCallerPlayerId(tx, db, uid);

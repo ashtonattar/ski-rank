@@ -10,7 +10,8 @@
 const { initializeApp, getApps } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 
-const PROJECT_ID = 'demo-step5';
+// Overridable so test files can run side by side on one emulator.
+const PROJECT_ID = process.env.TEST_PROJECT || 'demo-step5';
 
 function getDb() {
   const app = getApps()[0] || initializeApp({ projectId: PROJECT_ID });

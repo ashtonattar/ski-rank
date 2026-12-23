@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireAuth, requireNonEmptyString, HttpsError } = require('./validate');
+const { requireAuth, requireId, HttpsError } = require('./validate');
 const { resolveCallerPlayerId } = require('./identity');
 
 /**
@@ -13,7 +13,7 @@ const { resolveCallerPlayerId } = require('./identity');
  */
 async function cancelPendingResultHandler(db, request) {
   const uid = requireAuth(request);
-  const pendingId = requireNonEmptyString((request.data || {}).pendingId, 'pendingId');
+  const pendingId = requireId((request.data || {}).pendingId, 'pendingId');
 
   return db.runTransaction(async (tx) => {
     const callerId = await resolveCallerPlayerId(tx, db, uid);

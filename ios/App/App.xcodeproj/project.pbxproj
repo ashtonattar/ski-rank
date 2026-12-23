@@ -31,6 +31,8 @@
 		A8BD0773C9F391BBDAA8CFF1 /* SnapshotProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 066CA491AE89A2FFA41EA869 /* SnapshotProvider.swift */; };
 		E5148CE7C32E7C6338A2D61A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D3EFE8706BA8F7C02BF55A /* Theme.swift */; };
 		7A1C5E2B9D4F3A6E8B0C1D22 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E2B9D4F3A6E8B0C1D21 /* GoogleService-Info.plist */; };
+		B7D0A1F22E9C4D5600AA0011 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B7D0A1F22E9C4D5600AA0001 /* PrivacyInfo.xcprivacy */; };
+		B7D0A1F22E9C4D5600AA0012 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B7D0A1F22E9C4D5600AA0002 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,6 +88,8 @@
 		B9C09AC6F57FD28A79738AF9 /* DuelLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelLiveActivity.swift; sourceTree = "<group>"; };
 		C4803AED09E5405F30098FD4 /* RatingWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RatingWidget.swift; sourceTree = "<group>"; };
 		7A1C5E2B9D4F3A6E8B0C1D21 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		B7D0A1F22E9C4D5600AA0001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B7D0A1F22E9C4D5600AA0002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -113,6 +117,7 @@
 			children = (
 				B9C09AC6F57FD28A79738AF9 /* DuelLiveActivity.swift */,
 				0410822E3F9BFB750164464D /* Info.plist */,
+				B7D0A1F22E9C4D5600AA0002 /* PrivacyInfo.xcprivacy */,
 				987C5C352D2969E97CD024FA /* RankWidget.swift */,
 				C4803AED09E5405F30098FD4 /* RatingWidget.swift */,
 				217D576A77B3ECE32F6933D6 /* SlopeBattlesWidget.entitlements */,
@@ -157,6 +162,7 @@
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				B7D0A1F22E9C4D5600AA0001 /* PrivacyInfo.xcprivacy */,
 				7A1C5E2B9D4F3A6E8B0C1D21 /* GoogleService-Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
@@ -277,6 +283,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B7D0A1F22E9C4D5600AA0011 /* PrivacyInfo.xcprivacy in Resources */,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
@@ -291,6 +298,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B7D0A1F22E9C4D5600AA0012 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

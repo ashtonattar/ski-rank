@@ -25,7 +25,15 @@ async function registerPushTokenHandler(db, request) {
   return db.runTransaction(async (tx) => {
     const playerId = await resolveCallerPlayerId(tx, db, uid);
     const ref = db.collection('pushTokens').doc(playerId);
-    const snap = await tx.get(ref);
+    const [snap, holders] = await Promise.all([
+      tx.get(ref), tx.get(db.collection('pushTokens').where('tokens', 'array-contains', token))
+    ]);
+    // One phone, one rider: if the last sign-out couldn't unregister (no
+    // signal), the previous rider's DMs must not keep arriving here.
+    if (!remove) {
+      holders.docs.filter((d) => d.id !== playerId)
+        .forEach((d) => tx.update(d.ref, { tokens: FieldValue.arrayRemove(token) }));
+    }
     let tokens = (snap.exists && Array.isArray(snap.data().tokens)) ? snap.data().tokens : [];
     tokens = tokens.filter((t) => t !== token);
     if (!remove) tokens = [...tokens, token].slice(-MAX_TOKENS);

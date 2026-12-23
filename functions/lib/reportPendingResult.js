@@ -1,6 +1,6 @@
 'use strict';
 
-const { requireAuth, requireNonEmptyString, optionalString, HttpsError } = require('./validate');
+const { requireAuth, requireId, optionalString, HttpsError } = require('./validate');
 const { resolveCallerPlayerId } = require('./identity');
 
 /**
@@ -27,9 +27,9 @@ async function reportPendingResultHandler(db, request) {
   const uid = requireAuth(request);
   const data = request.data || {};
 
-  const pendingId = requireNonEmptyString(data.pendingId, 'pendingId');
-  const winnerId = requireNonEmptyString(data.winnerId, 'winnerId');
-  const loserId = requireNonEmptyString(data.loserId, 'loserId');
+  const pendingId = requireId(data.pendingId, 'pendingId');
+  const winnerId = requireId(data.winnerId, 'winnerId');
+  const loserId = requireId(data.loserId, 'loserId');
   if (winnerId === loserId) {
     throw new HttpsError('invalid-argument', 'winnerId and loserId must differ.');
   }
@@ -37,12 +37,17 @@ async function reportPendingResultHandler(db, request) {
     ? data.tricks.filter((t) => typeof t === 'string').map((t) => t.trim()).filter(Boolean)
     : optionalString(data.tricks, '').split(',').map((t) => t.trim()).filter(Boolean);
   const fields = {
-    winnerId, loserId, tricks,
-    score: optionalString(data.score, ''),
-    notes: optionalString(data.notes, ''),
+    winnerId, loserId,
+    tricks: tricks.slice(0, 50).map((t) => t.slice(0, 120)),
+    score: optionalString(data.score, '').slice(0, 20),
+    notes: optionalString(data.notes, '').slice(0, 1000),
     clipUrl: optionalString(data.clipUrl, ''),
-    resort: optionalString(data.resort, '')
+    resort: optionalString(data.resort, '').slice(0, 120)
   };
+  // Other riders tap this link: https only, nothing that could leave an attribute.
+  if (fields.clipUrl && !/^https:\/\/[^\s"'<>\\`]{1,490}$/.test(fields.clipUrl)) {
+    throw new HttpsError('invalid-argument', 'That clip link is not valid.');
+  }
 
   return db.runTransaction(async (tx) => {
     const callerId = await resolveCallerPlayerId(tx, db, uid);
@@ -53,7 +58,14 @@ async function reportPendingResultHandler(db, request) {
 
     const pendingRef = db.collection('pendingResults').doc(pendingId);
     const resolutionRef = db.collection('resolutions').doc(`pending_${pendingId}`);
-    const [pendingSnap, resolutionSnap] = await Promise.all([tx.get(pendingRef), tx.get(resolutionRef)]);
+    const [pendingSnap, resolutionSnap, opponentSnap, blockSnap] = await Promise.all([
+      tx.get(pendingRef), tx.get(resolutionRef),
+      tx.get(db.collection('players').doc(opponentId)), tx.get(db.collection('blocks').doc(opponentId))
+    ]);
+    if (!opponentSnap.exists) throw new HttpsError('not-found', 'That rider no longer exists.');
+    if (blockSnap.exists && (blockSnap.data().blocked || []).includes(callerId)) {
+      throw new HttpsError('permission-denied', 'You can\'t log a result with this rider.');
+    }
 
     if (pendingSnap.exists) {
       const p = pendingSnap.data();

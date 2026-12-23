@@ -3642,7 +3642,7 @@
 <!-- Sentry error reporting — loaded first so it catches errors from everything below.
      Skipped on localhost so dev noise stays out of the dashboard. If an ad blocker
      stops the bundle, window.Sentry is undefined and the app runs normally. -->
-<script src="https://browser.sentry-cdn.com/8.55.0/bundle.min.js" crossorigin="anonymous"></script>
+<script src="assets/vendor/sentry-8.55.0.min.js"></script>
 <script>
   (function () {
     var host = location.hostname;
@@ -3662,13 +3662,13 @@
     } catch (e) { console.warn('Sentry init failed:', e); }
   })();
 </script>
-<!-- Firebase compat SDK -->
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-functions-compat.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1/dist/confetti.browser.min.js"></script>
+<!-- Firebase compat SDK. Every SDK is vendored (2026-12-22): a hijacked CDN could
+     otherwise run code in every session, and the iOS app would need signal to boot. -->
+<script src="assets/vendor/firebase-9.23.0/firebase-app-compat.js"></script>
+<script src="assets/vendor/firebase-9.23.0/firebase-auth-compat.js"></script>
+<script src="assets/vendor/firebase-9.23.0/firebase-firestore-compat.js"></script>
+<script src="assets/vendor/firebase-9.23.0/firebase-functions-compat.js"></script>
+<script src="assets/vendor/confetti-1.9.4.min.js"></script>
 
 <!-- ═══ Auth Loading (chairlift) ═══ -->
 <div id="auth-loading">
@@ -5314,13 +5314,11 @@ function _reportError(e, area, extra) {
 }
 
 let db       = null;
-let _storage = null;
 let _fbAuth  = null;
 let _fns     = null; // Cloud Functions (backend migration rollout step 6b dual-write)
 try {
   firebase.initializeApp(_fbConfig);
   db       = firebase.firestore();
-  _storage = firebase.storage();
   _fbAuth  = firebase.auth();
   _fns     = firebase.functions(); // us-central1, where functions/ deploys
   // Use LOCAL persistence so Firebase Auth token survives page reloads
@@ -5394,7 +5392,7 @@ function _writeLiveJoin(gameId, p1Id, p2Id) {
 // stripped rather than sent. This also covers the self-heal/signup shape,
 // whose `rating: null` the players create rule would reject. firebaseUid is
 // immutable to clients, and avatarUrl is a local cache (avatars/{id} holds
-// the real one). Called after every successful state/global save and every
+// the real one). email is private (users/{uid}), and this doc is public. Called after every successful state/global save and every
 // snapshot, and skipped when nothing changed since the last mirror, so one
 // write per actual profile change.
 //
@@ -5409,13 +5407,14 @@ function _writeLiveJoin(gameId, p1Id, p2Id) {
 // Only runs once the players/ listener has delivered. Before that, S.players
 // can be the stale state/global array or an old localStorage cache, and a
 // merge of either would overwrite newer profile edits on the server.
-const _PLAYER_MIRROR_SKIP = ['rating', 'wins', 'losses', 'gamesPlayed', 'peakRating', 'logStrikes', 'badges', 'firebaseUid', 'avatarUrl', 'friends'];
+const _PLAYER_MIRROR_SKIP = ['rating', 'wins', 'losses', 'gamesPlayed', 'peakRating', 'logStrikes', 'badges', 'firebaseUid', 'avatarUrl', 'friends', 'email'];
 let _lastPlayerMirror = null;
 function _mirrorMyPlayer() {
-  if (!db || !currentUser || !_fbAuth?.currentUser || !_colPlayers) return;
+  if (!db || !currentUser || !_fbAuth?.currentUser || !_colPlayers || _deletingAccount) return;
   const me = S.players.find(p => p.id === currentUser.id);
   if (!me) return;
-  const data = JSON.parse(JSON.stringify(me));
+  // Cleaned on the way out too: rules refuse markup, and "<3" in a bio is normal.
+  const data = _clean(JSON.parse(JSON.stringify(me)));
   _PLAYER_MIRROR_SKIP.forEach(k => delete data[k]);
   const key = JSON.stringify(data);
   if (key === _lastPlayerMirror) return;
@@ -5450,12 +5449,47 @@ let _colPlayers = null;               // Map playerId → players/ doc data; nul
 let _colGames = null;                 // games/ docs; null = not loaded
 const _colSocial = {                  // per collection, Map id → doc for each scoped query
   messages:       { from: null, to: null },
-  friendRequests: { from: null, to: null }
+  friendRequests: { from: null, to: null },
+  challenges:     { from: null, to: null }
 };
 const _optimisticGames = new Map();   // id → { game, at }: games commitGame() pushed that games/ hasn't echoed yet
 const _OPTIMISTIC_GAME_MS = 60000;    // after this, a game the server never wrote (rejected call) drops out
 let _colUnsubs = [];
 let _colRefreshTimer = null;
+
+// Everything another rider can write passes through _clean() on its way into S,
+// so markup can't reach any innerHTML or onclick, escaped there or not
+// (2026-12-22 audit). Ids and links are strict; ordinary text only loses the
+// characters that could open a tag or leave an attribute.
+const _ID_KEY = /^(id|p1|p2|friends|following|members|likedBy|blocked|badges|likes|commentLikes)$|Ids?$|By$/;
+const _FREE_TEXT_KEY = /^(text|bio|caption|message|notes|details)$/;
+const _ICON_RE = /^<svg class="icon[a-z0-9 -]*"><use href="#i-[a-z0-9-]+"\/><\/svg>$/;
+const _SAFE_URL_RE = /^(https:\/\/[^\s"'<>\\`]+|idb:[\w.:-]+|blob:[^\s"'<>\\`]+|data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+)$/;
+function _clean(v, key = '') {
+  if (typeof v === 'string') {
+    if (key === 'icon') return _ICON_RE.test(v) ? v : '';
+    if (/url$/i.test(key)) return _SAFE_URL_RE.test(v) ? v : '';
+    if (_ID_KEY.test(key)) return v.replace(/[^\w-]/g, '');
+    const t = v.replace(/</g, '‹').replace(/>/g, '›');
+    return _FREE_TEXT_KEY.test(key) ? t : t.replace(/"/g, '”').replace(/[\\`]/g, '');
+  }
+  if (Array.isArray(v)) return v.map(x => _clean(x, key));
+  if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (!/^[\w-]{1,128}$/.test(k) || k === '__proto__') continue;
+      out[k] = _clean(x, key === 'likes' || key === 'commentLikes' ? key : k);
+    }
+    return out;
+  }
+  return v;
+}
+// The sender writes fromName, so show the name on their profile instead.
+const _realNames = docs => docs.map(d => {
+  const name = byId(d.fromId)?.name;
+  return name ? { ...d, fromName: name } : d;
+});
+const _cleanDocs = snap => snap.docs.filter(d => /^[\w-]{1,128}$/.test(d.id)).map(d => ({ ..._clean(d.data()), id: d.id }));
 
 function _applyColReads() {
   if (_colPlayers) {
@@ -5492,7 +5526,7 @@ function _applyColReads() {
         if ((merged[fid] || 0) < ts) merged[fid] = ts;
       });
       me.lastRead = merged;
-    } else if (myId && !_wipeInProgress) {
+    } else if (myId && !_wipeInProgress && !_deletingAccount) { // deleting: gone is right, don't write it back
       if (prevMe) {
         // My doc isn't there yet (a signup's create in flight): keep my record
         // and make sure it's written.
@@ -5505,7 +5539,6 @@ function _applyColReads() {
         players.push({
           id:          myId,
           name:        currentUser.name,
-          email:       currentUser.email,
           riderType:   currentUser.riderType || 'skier',
           homeResort:  '',
           location:    '',
@@ -5536,7 +5569,7 @@ function _applyColReads() {
     // The array was append-ordered (oldest first) and the views rely on that.
     S.games = [..._colGames, ...extra].sort((a, b) => (a.date || 0) - (b.date || 0));
   }
-  ['messages', 'friendRequests'].forEach(k => {
+  ['messages', 'friendRequests', 'challenges'].forEach(k => {
     const { from, to } = _colSocial[k];
     if (!from || !to) return;
     const merged = new Map([...from, ...to]);
@@ -5544,7 +5577,7 @@ function _applyColReads() {
     // unblocking brings them back) but never reach S.
     S[k] = [...merged.values()]
       .filter(r => !isBlocked(r.fromId) && !isBlocked(r.toId))
-      .sort((a, b) => (a.date || 0) - (b.date || 0));
+      .sort((a, b) => k === 'challenges' ? (a.createdAt || 0) - (b.createdAt || 0) : (a.date || 0) - (b.date || 0));
   });
 }
 
@@ -5574,12 +5607,12 @@ function _startColReads() {
   };
   _colUnsubs.push(db.collection('players').onSnapshot(snap => {
     const m = new Map();
-    snap.forEach(d => m.set(d.id, d.data()));
+    _cleanDocs(snap).forEach(p => m.set(p.id, p));
     _colPlayers = m;
     _scheduleColRefresh();
   }, onErr('players', () => { _colPlayers = null; })));
   _colUnsubs.push(db.collection('games').onSnapshot(snap => {
-    _colGames = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    _colGames = _cleanDocs(snap);
     _scheduleColRefresh();
   }, onErr('games', () => { _colGames = null; })));
 
@@ -5591,13 +5624,13 @@ function _startColReads() {
     onErr('blocks', () => {})));
   _invitesSeen = null;
   _colUnsubs.push(db.collection('liveInvites').where('members', 'array-contains', me).onSnapshot(
-    snap => _onLiveInvites(snap.docs.map(d => ({ ...d.data(), id: d.id }))),
+    snap => _onLiveInvites(_realNames(_cleanDocs(snap))),
     onErr('liveInvites', () => {})));
-  ['messages', 'friendRequests'].forEach(k => {
+  ['messages', 'friendRequests', 'challenges'].forEach(k => {
     [['from', 'fromId'], ['to', 'toId']].forEach(([side, field]) => {
       _colUnsubs.push(db.collection(k).where(field, '==', me).onSnapshot(snap => {
         const m = new Map();
-        snap.forEach(d => m.set(d.id, { ...d.data(), id: d.id }));
+        _realNames(_cleanDocs(snap)).forEach(d => m.set(d.id, d));
         _colSocial[k][side] = m;
         _scheduleColRefresh();
       }, onErr(`${k} ${field}`, () => { _colSocial[k].from = null; _colSocial[k].to = null; })));
@@ -5612,7 +5645,7 @@ function _stopColReads() {
   _colPlayers = null;
   _colGames = null;
   _invitesSeen = null;
-  ['messages', 'friendRequests'].forEach(k => { _colSocial[k].from = null; _colSocial[k].to = null; });
+  ['messages', 'friendRequests', 'challenges'].forEach(k => { _colSocial[k].from = null; _colSocial[k].to = null; });
 }
 
 // ── liveInvites/{id} (2026-11-20) ───────────────────────────────────────────
@@ -5681,26 +5714,29 @@ function _onLiveInvites(list) {
   _scheduleColRefresh();
 }
 
-// Removes a player's traces from what's still on state/global, in ONE
-// targeted transaction: their challenges, and with removeAll (deleteAccount)
-// also their pending reports (live invites: deleteAccount's _dropInvites). Targeted, never a write-back
-// of local arrays, and not a debounced save(): deleteAccount() stops sync
-// right away and stopFirestoreSync() clears _saveTimer (found 2026-10-01).
-// Since step 8 the player entry, everyone's `friends` and the friendRequests/
-// docs are the deletePlayer callable's job, and state/global's players/
-// friendRequests arrays are no longer written. Never rejects.
-function _purgeGlobalFor(playerId, { removeAll = false } = {}) {
-  if (!db) return Promise.resolve();
-  const ref = db.collection('state').doc('global');
-  const notMine = r => r.fromId !== playerId && r.toId !== playerId;
-  return db.runTransaction(async tx => {
-    const d = (await tx.get(ref)).data() || {};
-    const update = { challenges: (d.challenges || []).filter(notMine) };
-    if (removeAll) {
-      update.pending     = (d.pending     || []).filter(r => r.winnerId !== playerId && r.loserId !== playerId);
+// Clips, comments, likes and tournaments are shared by everyone, so the server
+// makes each change after checking it's yours (functions/lib/social.js). The
+// caller has already updated S; if the server says no, put the last server copy
+// back and say why. Resolves true when it stuck.
+let _lastGlobal = null; // JSON of the last state/global snapshot
+async function _social(op, args, failMsg = "Couldn't save that. Check your connection and try again.") {
+  if (!_fns || !_fbAuth?.currentUser) { toast('Sign out and back in, then try again.', 'err'); return false; }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await _callFn('socialAction', { op, ...args }, { quietCodes: ['unavailable', 'internal', 'resource-exhausted', 'not-found', 'failed-precondition', 'already-exists'] });
+      return true;
+    } catch (e) {
+      const code = _fnErrCode(e);
+      const network = ['unavailable', 'internal', 'deadline-exceeded'].includes(code); // every op is safe to repeat
+      if (network && attempt < 2) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue; }
+      if (_lastGlobal) Object.assign(S, JSON.parse(_lastGlobal));
+      toast(network ? failMsg : (e.message || failMsg), 'err');
+      renderTournaments();
+      if (_openTourneyId) openTourneyDetail(_openTourneyId);
+      _refreshView(['explore', 'confirmations', 'profile']);
+      return false;
     }
-    tx.update(ref, update);
-  }).catch(e => console.warn('Player cleanup write failed:', e));
+  }
 }
 
 // Calls a step-8 callable that a user action depends on (friends, account
@@ -5842,108 +5878,20 @@ async function compressAvatar(dataUrl) {
   });
 }
 
-// Write state + dirty avatars to Firestore
-async function _saveToFirestore(pendingCopy) {
-  if (!db) return;
+// Only avatars are left here: profiles go to players/{id} (_mirrorMyPlayer), and
+// everything on state/global through _social() and the match callables.
+async function _saveToFirestore() {
+  if (!db || !_dirtyAvatars.size) return;
+  const ids = [..._dirtyAvatars];
   try {
-    // Use the pre-captured copy from save() so onSnapshots that arrive during
-    // the debounce window can't overwrite our pending local changes.
-    const copy = pendingCopy || JSON.parse(JSON.stringify(S));
-    // Rollout step 8: players and games are no longer written here at all.
-    // Profiles go to players/{id} (_mirrorMyPlayer), ratings/stats and games
-    // only through the Cloud Functions. Writing them would recreate the 1 MiB
-    // doc and the rating-forgery hole this migration closes (Plan Pass 2
-    // finding #1). Step 9 deleted the arrays; the rules refuse re-adding them.
-    delete copy.players;
-    delete copy.games;
-    // Live game state now lives in its own liveGames/{id} doc (see saveLiveGame) —
-    // never write it into the shared global doc.
-    delete copy.live;
-    // Messages and friend requests live in messages/ and friendRequests/ (step 8);
-    // S only holds this user's own, so writing them here would clobber everyone
-    // else's in the retired arrays. merge:true below means omitting a field just
-    // leaves it untouched server-side, not deleted.
-    delete copy.messages;
-    // Logged-game confirmation requests are added/removed via targeted arrayUnion/
-    // arrayRemove updates (see submitLoggedGame/confirmGame/disputeGame/cancelPending) —
-    // two people logging or resolving games within the same debounce window would
-    // otherwise silently drop each other's pending request, same class of bug as messages.
-    delete copy.pending;
-    // Reports are appended via a targeted arrayUnion update (see submitReport) —
-    // same reasoning as messages/pending above.
-    delete copy.reports;
-    // Challenges are created via arrayUnion and mutated via a targeted per-item
-    // transaction (see _updateArrayField) — a full-document save could silently drop
-    // another client's concurrent write, same as the pre-fix messages bug.
-    delete copy.friendRequests;
-    delete copy.challenges;
-    // Live invites are docs in liveInvites/ now (_writeInvite); the array left
-    // on this doc is frozen and nothing reads it.
-    delete copy.liveInvites;
-    // Explore-feed comments/likes/commentLikes are per-item maps ({itemId: [...]}),
-    // mutated via targeted dot-path arrayUnion/arrayRemove updates (see postComment/
-    // deleteComment/toggleLike/toggleCommentLike) — same reasoning as messages/
-    // friendRequests/challenges above.
-    delete copy.comments;
-    delete copy.likes;
-    delete copy.commentLikes;
-
-    // The old "fewer games/players than the server" safety guard is gone
-    // (step 8): this save no longer writes either, so there's nothing for it
-    // to protect (Plan Pass 2 finding #4: removed on purpose, not broken).
-    const remoteSnap = await db.collection('state').doc('global').get();
-    if (remoteSnap.exists) {
-      const remote = remoteSnap.data();
-
-      // ── Tournament status guard: never downgrade a tournament's status ──
-      // If Firestore already has a tournament as 'active' or 'complete', preserve
-      // that status and its bracket data — prevents a stale client save from
-      // reverting a started tournament back to 'setup'.
-      const statusRank = { setup: 0, active: 1, complete: 2 };
-      (remote.tournaments || []).forEach(remoteTourney => {
-        const localTourney = (copy.tournaments || []).find(t => t.id === remoteTourney.id);
-        if (!localTourney) return;
-        const remoteRank = statusRank[remoteTourney.status] ?? 0;
-        const localRank  = statusRank[localTourney.status]  ?? 0;
-        if (remoteRank > localRank) {
-          // Remote is ahead — keep the remote's status and bracket data
-          localTourney.status  = remoteTourney.status;
-          localTourney.rounds  = remoteTourney.rounds;
-          localTourney.matches = remoteTourney.matches;
-          localTourney.winnerId   = remoteTourney.winnerId;
-          localTourney.winnerName = remoteTourney.winnerName;
-          localTourney.invitees   = remoteTourney.invitees;
-        }
-      });
-    }
-
-    // ── Serialize bracket data — Firestore doesn't support nested arrays ──
-    // rounds is array<array<Match>>, so stringify it before writing and
-    // parse it back in the onSnapshot handler.
-    copy.tournaments = (copy.tournaments || []).map(t => ({
-      ...t,
-      rounds:  JSON.stringify(t.rounds  || []),
-      matches: JSON.stringify(t.matches || [])
-    }));
-
     const batch = db.batch();
-    // merge:true — fields omitted above (live, messages) are left untouched on the
-    // server rather than deleted, since they're now written through targeted updates.
-    batch.set(db.collection('state').doc('global'), copy, { merge: true });
-    for (const pid of _dirtyAvatars) {
-      const url = _avatarCache[pid];
-      if (url) batch.set(db.collection('avatars').doc(pid), { url });
-    }
+    ids.forEach(pid => { if (_avatarCache[pid]) batch.set(db.collection('avatars').doc(pid), { url: _avatarCache[pid] }); });
     await batch.commit();
-    _dirtyAvatars.clear();
-    // The localStorage rolling backup (largest players/games ever saved) is
-    // gone too: this save no longer has either. The server-side backups
-    // (Plan Pass 3) cover that now.
-
+    ids.forEach(pid => _dirtyAvatars.delete(pid));
   } catch(e) {
-    console.warn('Firestore save error:', e);
-    _reportError(e, 'save-global');
-    toast('<svg class="icon icon-warning"><use href="#i-warning"/></svg> Cloud sync failed – changes saved locally', 'err');
+    console.warn('Photo save error:', e);
+    _reportError(e, 'save-avatar');
+    toast("Couldn't save your photo. Check your connection and try again.", 'err');
   }
 }
 
@@ -5953,7 +5901,7 @@ async function _loadAvatars() {
   try {
     const snap = await db.collection('avatars').get();
     snap.forEach(d => {
-      const u = d.data().url;
+      const u = _clean(d.data().url, 'url');
       if (!u) return;
       _avatarCache[d.id] = u;
       const p = S.players.find(x => x.id === d.id);
@@ -5996,7 +5944,7 @@ function startFirestoreSync() {
         // Our own pending write fired this snapshot — skip to avoid overwriting
         if (snap.metadata.hasPendingWrites) return;
 
-        const fresh = snap.data();
+        let fresh = snap.data();
         if (!fresh) return;
         // Live games now live in their own liveGames/{id} doc (see subscribeLiveGame) —
         // never let a stale/legacy `live` field on the global doc clobber it here.
@@ -6011,9 +5959,11 @@ function startFirestoreSync() {
         delete fresh.friendRequests;
         // Live invites come only from the liveInvites/ listener (_onLiveInvites).
         delete fresh.liveInvites;
+        delete fresh.challenges; // challenges/ now, private to the two riders
+        delete fresh.reports;    // reports/ now, admin-only
 
         // Ensure all arrays exist
-        ['pending','challenges','tournaments','reports'].forEach(k => {
+        ['pending','tournaments'].forEach(k => {
           if (!Array.isArray(fresh[k])) fresh[k] = [];
         });
 
@@ -6022,6 +5972,9 @@ function startFirestoreSync() {
           if (typeof t.rounds  === 'string') try { t.rounds  = JSON.parse(t.rounds);  } catch(_) { t.rounds  = []; }
           if (typeof t.matches === 'string') try { t.matches = JSON.parse(t.matches); } catch(_) { t.matches = []; }
         });
+
+        fresh = _clean(fresh); // after the JSON strings above are parsed
+        _lastGlobal = JSON.stringify(fresh);
 
         // Keeping a just-signed-up user's own record, and healing a missing
         // one, now happen in _applyColReads() against players/ (step 8).
@@ -6148,6 +6101,11 @@ function _tryResumeLiveGame() {
   if (gameId) subscribeLiveGame(gameId);
 }
 
+// The game this phone just created, until the server confirms it. A listener
+// attached a moment earlier can still answer "doesn't exist", which used to wipe
+// the new game for whoever accepted the invite (2026-12-22).
+let _createdLiveGameId = null;
+
 function subscribeLiveGame(gameId) {
   if (!db || !gameId || _currentLiveGameId === gameId) return;
   unsubscribeLiveGame();
@@ -6155,13 +6113,15 @@ function subscribeLiveGame(gameId) {
   _liveGameUnsub = db.collection('liveGames').doc(gameId).onSnapshot(snap => {
     if (snap.metadata.hasPendingWrites) return;
     if (!snap.exists) {
+      if (_createdLiveGameId === gameId) return;
       // Doc never got created, or was cleared — nothing to attach to.
       if (S.live && S.live.id === gameId) S.live = null;
       if (_activeSection === 'live-game') renderLiveSetup();
       return;
     }
 
-    const fresh = snap.data();
+    if (_createdLiveGameId === gameId) _createdLiveGameId = null;
+    const fresh = _clean(snap.data());
     if (_isRemoteLiveGameStale(fresh)) return; // racing one of our own in-flight writes — ignore
     S.live = fresh;
     try { localStorage.setItem(userStoreKey(), JSON.stringify(S)); } catch(_) {}
@@ -6304,7 +6264,7 @@ async function resolveAbandonIfStillPending(gameId, abId) {
   try {
     const snap = await db.collection('liveGames').doc(gameId).get();
     if (!snap.exists) return;
-    g = snap.data();
+    g = _clean(snap.data());
   } catch (e) { /* fall back to local S.live below */ }
   if (!g || g.over || g.abandonedBy !== abId) return; // resolved or self-healed already
   const isJudgeLeaving = abId === g.judgeId;
@@ -6413,7 +6373,7 @@ function startLiveGamePoll() {
     if (!currentUser || !S.live || !S.live.id || S.live.over || _gameOverDismissed || !isParticipant) return;
     try {
       const snap = await db.collection('liveGames').doc(S.live.id).get();
-      const fresh = snap.data();
+      const fresh = _clean(snap.data());
       if (!snap.exists || !fresh) return;
       if (fresh.over) {
         S.live = fresh;
@@ -6462,37 +6422,6 @@ let currentUser = null;
 // a snapshot-triggered renderMyProfile() re-render clobbering in-progress typing.
 let _profileFormDirty = false;
 
-// Legacy hash (pre-2026-07-31): unsalted single-round SHA-256 + static pepper —
-// fast to brute-force offline (GPU-parallelizable, same hash for every account
-// with the same password) and the pepper is visible in this file anyway.
-// Kept ONLY to verify passwordHash values written before the PBKDF2 switch below;
-// never used to create new hashes. A successful legacy-hash login already
-// migrates the account to Firebase Auth and deletes passwordHash (see doLogin()),
-// so this path retires itself as old fallback accounts log in once.
-async function hashPwLegacy(pw) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw + '__skirank_2025__'));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
-}
-
-function randomSaltHex() {
-  return [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2,'0')).join('');
-}
-
-// PBKDF2-SHA256, 100k iterations, per-account random salt — used only for the
-// rare fallback path where Firebase Auth itself is unavailable at signup (see
-// doSignup()). Firebase Auth handles password storage server-side for every
-// normal account; this only guards the local passwordHash fallback field.
-async function hashPw(pw, saltHex) {
-  const enc = new TextEncoder();
-  const salt = new Uint8Array(saltHex.match(/../g).map(h => parseInt(h, 16)));
-  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
-    keyMaterial, 256
-  );
-  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2,'0')).join('');
-}
-
 // ── Session: Firebase Auth token (primary) + localStorage (legacy fallback) ──
 // Firebase Auth tokens are signed JWTs that expire and auto-refresh.
 // localStorage is kept as a fallback for legacy users not yet on Firebase Auth,
@@ -6515,12 +6444,11 @@ async function _playerFromFirebaseUser(fbUser) {
     const direct = await db.collection('users').doc(fbUser.uid).get();
     if (direct.exists) return direct.data();
   } catch(_) { sawError = true; }
-  // Legacy accounts: look up by email. Apple can hand back a user with no
-  // email at all — where('email','==',null) would just match nothing, but
-  // skip it so a missing email can't be mistaken for a lookup failure.
-  if (fbUser.email) try {
-    const snap = await db.collection('users').where('email','==', fbUser.email).limit(1).get();
-    if (!snap.empty) return snap.docs[0].data();
+  // Accounts from before Firebase Auth keep their old player id; the server
+  // linked it to this login on players/{id}.firebaseUid.
+  try {
+    const snap = await db.collection('players').where('firebaseUid', '==', fbUser.uid).limit(1).get();
+    if (!snap.empty) return { ..._clean(snap.docs[0].data()), id: snap.docs[0].id, email: fbUser.email || '' };
   } catch(_) { sawError = true; }
   if (sawError) throw new Error('player-lookup-failed');
   return null;
@@ -6703,10 +6631,7 @@ async function _doSignup() {
   // Disable button immediately to prevent duplicate submissions
   if (btn) { btn.disabled = true; btn.textContent = 'Creating account…'; }
 
-  if (!db) return showErr('Unable to connect. Please try again.');
-
-  // Also check S.players in case Firestore users collection is ahead of snapshot
-  if (S.players.some(p => p.email === email)) return showErr('An account with that email already exists.');
+  if (!db || !_fbAuth) return showErr('Unable to connect. Please try again.');
 
   _authLoad.start('signup', doSignup);
 
@@ -6749,17 +6674,10 @@ async function _doSignup() {
   }
   _authLoad.step();
 
-  // Use Firebase Auth UID for new accounts, fallback to custom uid()
-  const playerId = firebaseUid || uid();
-  const fallbackSalt = firebaseUid ? null : randomSaltHex();
   const newUser = {
-    id: playerId,
-    name, email,
-    // Only store passwordHash for accounts created WITHOUT Firebase Auth (rare fallback)
-    ...(firebaseUid ? {} : { passwordHash: await hashPw(password, fallbackSalt), passwordSalt: fallbackSalt }),
+    id: firebaseUid, name, email,
     riderType: _selectedRiderType, homeResort,
-    createdAt: Date.now(),
-    ...(firebaseUid ? { firebaseUid } : {})
+    createdAt: Date.now(), firebaseUid
   };
 
   await _createPlayerAccount(newUser, age, showErr, {
@@ -6809,7 +6727,6 @@ async function _createPlayerAccount(newUser, age, showErr, { method = 'email', e
   S.players = [{
     id: newUser.id,
     name: newUser.name,
-    email: newUser.email,
     riderType: newUser.riderType,
     homeResort: newUser.homeResort,
     location: newUser.homeResort,
@@ -6839,9 +6756,9 @@ async function _createPlayerAccount(newUser, age, showErr, { method = 'email', e
   if (_pendingReferrerId && _pendingReferrerId !== newUser.id) {
     const refId = _pendingReferrerId;
     _pendingReferrerId = null;
-    db.collection('users').doc(refId).get().then(snap => {
+    db.collection('players').doc(refId).get().then(snap => {
       if (!snap.exists) return;
-      const referrer = snap.data();
+      const referrer = _clean(snap.data());
       const request = {
         id: uid(), fromId: newUser.id, fromName: newUser.name,
         toId: refId, toName: referrer.name, status: 'pending', date: Date.now()
@@ -7043,7 +6960,6 @@ async function doLogin() {
   _authLoad.start('login', doLogin);
 
   let user = null;
-  let migratedViaLegacy = false;
   const prevUid = _fbAuth?.currentUser?.uid;
 
   // ── Step 1: Try Firebase Auth ─────────────────────────────────────────
@@ -7060,95 +6976,25 @@ async function doLogin() {
         // Firebase Auth knows this user but password is wrong
         resetBtn(); return showErr(BAD_LOGIN);
       }
-      if (notFound.includes(fbErr.code)) {
-        // User genuinely not in Firebase Auth yet — fall through to legacy
-        migratedViaLegacy = true;
-      } else {
-        // Transient/unknown error (e.g. auth/network-request-failed,
-        // auth/too-many-requests) — don't fall through to the legacy
-        // password check: an already-migrated account has no passwordHash
-        // left (see 0zh/0zk), so that check would wrongly report a correct
-        // password as "Incorrect password." on a flaky connection.
-        console.warn('Firebase Auth error:', fbErr.code);
-        resetBtn();
-        return showErr(fbErr.code === 'auth/network-request-failed'
-          ? 'Connection error. Please try again.'
-          : fbErr.code === 'auth/too-many-requests'
-          ? 'Too many attempts. Wait a few minutes, or reset your password.'
-          : 'Something went wrong. Please try again.', fbErr.code === 'auth/network-request-failed');
-      }
+      if (notFound.includes(fbErr.code)) { resetBtn(); return showErr(BAD_LOGIN); }
+      console.warn('Firebase Auth error:', fbErr.code);
+      resetBtn();
+      return showErr(fbErr.code === 'auth/network-request-failed'
+        ? 'Connection error. Please try again.'
+        : fbErr.code === 'auth/too-many-requests'
+        ? 'Too many attempts. Wait a few minutes, or reset your password.'
+        : 'Something went wrong. Please try again.', fbErr.code === 'auth/network-request-failed');
     }
-  } else {
-    migratedViaLegacy = true; // no Firebase Auth available
-  }
+  } else { resetBtn(); return showErr('Unable to connect. Please try again.'); }
 
-  if (!migratedViaLegacy) _authLoad.step();
+  _authLoad.step();
 
-  // ── Step 2: Look up player record in Firestore ────────────────────────
-  try {
-    const snap = await db.collection('users').where('email', '==', email).limit(1).get();
-    if (!snap.empty) user = snap.docs[0].data();
-  } catch(e) { resetBtn(); return showErr('Connection error. Please try again.', true); }
-
-  if (!user) { resetBtn(); return showErr(migratedViaLegacy ? BAD_LOGIN : 'No account found with that email.'); }
-
-  // ── Step 3: Legacy password check (only if Firebase Auth didn't verify) ─
-  if (migratedViaLegacy) {
-    // Accounts created with the PBKDF2 fallback have a passwordSalt; anything
-    // written before 2026-07-31 only has the old unsalted hash — see hashPwLegacy().
-    const hash = user.passwordSalt ? await hashPw(password, user.passwordSalt) : await hashPwLegacy(password);
-    if (hash !== user.passwordHash) { resetBtn(); return showErr(BAD_LOGIN); }
-
-    _authLoad.step();
-    // Password matched — silently migrate this account to Firebase Auth
-    if (_fbAuth) {
-      const finishMigration = async cred => {
-        // Link Firebase UID to Firestore record and delete the legacy hash.
-        // Already-migrated (firebaseUid present, hash just not deleted yet)
-        // is fine too — this is idempotent.
-        await db.collection('users').doc(user.id).update({
-          firebaseUid:  cred.user.uid,
-          passwordHash: firebase.firestore.FieldValue.delete(),
-          passwordSalt: firebase.firestore.FieldValue.delete()
-        }).catch(e => console.warn('Migration cleanup write failed:', e.code));
-        toast('Account upgraded to secure sign-in <svg class="icon icon-lock"><use href="#i-lock"/></svg>', 'ok');
-        // onAuthStateChanged will fire and call launchApp()
-      };
-      _fbAuth.createUserWithEmailAndPassword(email, password)
-        .then(finishMigration)
-        .catch(e => {
-          // A Firebase Auth account with this email can already exist here —
-          // e.g. a previous login's migration created it but then failed the
-          // Firestore update below (network drop), leaving passwordHash still
-          // set so every later login re-enters this branch and immediately
-          // hits auth/email-already-in-use. Falling straight back to a local-
-          // only session (as this used to do) left the account permanently
-          // unable to write to Firestore — request.auth is null with no real
-          // Firebase Auth session, so every save silently failed forever with
-          // "Missing or insufficient permissions" and no clear signal why.
-          // Recover by actually signing in with the credentials just typed —
-          // if this account's real Firebase Auth password matches, this
-          // succeeds and finishes the interrupted migration.
-          if (e.code === 'auth/email-already-in-use') {
-            _fbAuth.signInWithEmailAndPassword(email, password)
-              .then(finishMigration)
-              .catch(e2 => {
-                console.warn('Migration recovery sign-in failed:', e2.code);
-                setSession({ id: user.id, name: user.name, email: user.email, riderType: user.riderType || 'skier' });
-                launchApp();
-                toast('<svg class="icon icon-warning"><use href="#i-warning"/></svg> Signed in locally only — changes won\'t sync until you sign in again with a working connection.', 'err');
-              });
-            return;
-          }
-          console.warn('Silent migration failed:', e.code);
-          // Migration failed — fall back to localStorage session
-          setSession({ id: user.id, name: user.name, email: user.email, riderType: user.riderType || 'skier' });
-          launchApp();
-          toast('<svg class="icon icon-warning"><use href="#i-warning"/></svg> Signed in locally only — changes won\'t sync until you sign in again with a working connection.', 'err');
-        });
-      return; // wait for onAuthStateChanged or the catch above
-    }
-  }
+  // ── Step 2: Look up the player record ─────────────────────────────────
+  // Passwords are only ever checked by Firebase Auth. The old fallback read a
+  // password hash out of users/, which meant users/ had to be public.
+  try { user = await _playerFromFirebaseUser(_fbAuth.currentUser); }
+  catch(e) { resetBtn(); return showErr('Connection error. Please try again.', true); }
+  if (!user) { resetBtn(); return showErr('No account found with that email.'); }
 
   // Firebase Auth sign-in succeeded — onAuthStateChanged will call launchApp().
   // Also keep localStorage in sync as fallback for legacy code paths.
@@ -7328,33 +7174,19 @@ function deleteAccount() {
         if (outcome === 'stop' || !currentUser || _fbAuth.currentUser?.uid !== fbUser.uid) return;
         appleLeft = outcome === 'failed';
       }
-      // The private block list goes with the account (best effort, while still signed in).
-      if (db && _fbAuth?.currentUser) db.collection('blocks').doc(currentUser.id).delete().catch(() => {});
-      // Remove from players list
-      S.players = S.players.filter(p => p.id !== currentUser.id);
-      // Remove pending games involving this user
-      S.pending = S.pending.filter(r => r.winnerId !== currentUser.id && r.loserId !== currentUser.id);
-      // Remove live invites involving this user
-      _dropInvites(i => i.fromId === currentUser.id || i.toId === currentUser.id);
-      S.challenges  = (S.challenges||[]).filter(c => c.fromId !== currentUser.id && c.toId !== currentUser.id);
-      // Not save(): stopFirestoreSync() below clears the debounce timer.
-      // Order matters, since every step needs this user's auth: first the
-      // state/global leftovers and users/{id}, then the deletePlayer callable
-      // (players/{id}, everyone's `friends`, friendRequests/, and the Firebase
-      // Auth user, server-side), then sign out.
-      const deletedId = currentUser.id;
-      const cleanup = Promise.all([
-        _pushUnregister(), // this phone's push token goes with the account
-        _purgeGlobalFor(deletedId, { removeAll: true }),
-        db ? db.collection('users').doc(deletedId).delete().catch(()=>{}) : null
-      ]);
-      cleanup
-        .then(() => _callFnOrToast('deletePlayer', {}, "Couldn't fully delete your account. Contact support."))
-        .then(res => {
-          // Fallback if the server couldn't delete the Auth user.
-          if (res && !res.authDeleted && _fbAuth?.currentUser) return _fbAuth.currentUser.delete().catch(()=>{});
-        })
-        .finally(() => { if (_fbAuth) _fbAuth.signOut().catch(()=>{}); });
+      // The server removes everything (functions/lib/deletePlayer.js). Wait for it:
+      // "Account deleted" must be true when it shows.
+      _deletingAccount = true;
+      let res;
+      try {
+        await _withTimeout(_pushUnregister(), 5000, 'Push unregister').catch(() => {});
+        res = await _callFnOrToast('deletePlayer', {}, "Couldn't delete your account. Check your connection and try again.");
+      } catch (_) { res = null; }
+      if (!res) { _deletingAccount = false; return; }
+      // Fallback if the server couldn't delete the login itself.
+      if (!res.authDeleted) await _fbAuth?.currentUser?.delete().catch(() => {});
+      // Stays set until the login is closed, so nothing re-creates the profile.
+      Promise.resolve(_fbAuth?.signOut()).catch(() => {}).finally(() => { _deletingAccount = false; });
       // Sign out
       stopPolling();
       stopFirestoreSync();
@@ -8470,7 +8302,7 @@ function load() {
   try {
     const d = localStorage.getItem(userStoreKey());
     if (!d) return;
-    const parsed = JSON.parse(d);
+    const parsed = _clean(JSON.parse(d));
     if (parsed && Array.isArray(parsed.players) && Array.isArray(parsed.games)) {
       S = parsed;
       if (!Array.isArray(S.pending))         S.pending = [];
@@ -8496,12 +8328,9 @@ function save() {
   if (S.live) saveLiveGame(S.live);
   // Step 8: my profile goes straight to players/{id} (no-op if unchanged).
   _mirrorMyPlayer();
-  // Debounced write to Firestore — capture S NOW so an incoming onSnapshot
-  // can't overwrite our local changes before the timer fires.
   if (db) {
     clearTimeout(_saveTimer);
-    const _pendingCopy = JSON.parse(JSON.stringify(S));
-    _saveTimer = setTimeout(() => _saveToFirestore(_pendingCopy), 500);
+    _saveTimer = setTimeout(_saveToFirestore, 500);
   }
 }
 
@@ -9622,11 +9451,12 @@ function nav(view, _force) {
       ? 'Navigating away will forfeit the match and count as a loss. Stay on the Play screen to keep playing.'
       : 'Navigating away will cancel the match — no result will be recorded.';
     confirm_('Leave the game?', msg, () => {
+      if (S.live?.id !== g.id || S.live.over) { nav(view, true); return; } // ended while the dialog was open
       if (amPlayer) {
         const loserId  = currentUser.id;
         const winnerId = currentUser.id === g.p1 ? g.p2 : g.p1;
-        g.letters[loserId] = 3;
-        g.forfeitBy = loserId;
+        S.live.letters[loserId] = 3; // not g: snapshots replace S.live while the dialog is open
+        S.live.forfeitBy = loserId;
         addLog('<svg class="icon icon-flag"><use href="#i-flag"/></svg>', `${currentUser.name} left — forfeit! ${byId(winnerId)?.name} wins.`);
         finishLive(winnerId, loserId);
         _gameOverDismissed = true;
@@ -9637,8 +9467,8 @@ function nav(view, _force) {
         S.live.cancelled = true;
         S.live.cancelledByJudge = currentUser.id;
         S.live.cancelledReason = 'quit';
-        clearTimeout(_saveTimer);
-        _saveToFirestore();
+        saveLiveGame(S.live, true); // or both riders wait on a judge who's gone
+        stopLiveGamePoll();
         _gameOverDismissed = true;
         _resetLiveUI();
       }
@@ -11336,23 +11166,21 @@ function getWinnerLetters() {
   return active.join(''); // e.g. '', 'S', 'SK', 'SKI'
 }
 
-// Writes a logged-game request to Firestore via arrayUnion, retrying with
-// backoff on failure. A dropped write here means the opponent never sees the
-// pending result to confirm, so a silent console.warn isn't enough — after
-// retries are exhausted the reporter gets told explicitly.
+// Sends a logged result to the server, which checks it and puts it in the
+// opponent's inbox. Safe to repeat (keyed on the request id), so a dropped
+// connection retries; anything the server refuses is reported and undone.
 function _syncPendingRequest(request, attempt = 0) {
-  if (!db) return;
-  db.collection('state').doc('global').update({
-    pending: firebase.firestore.FieldValue.arrayUnion(request)
-  }).catch(e => {
-    console.warn('Log game submit failed:', e);
-    if (attempt < 4) {
-      setTimeout(() => _syncPendingRequest(request, attempt + 1), 1000 * Math.pow(2, attempt));
-    } else {
-      _reportError(e, 'log-game', { step: 'submit (retries exhausted)' });
-      const oppName = byId(request.opponentId)?.name || 'your opponent';
-      toast(`<svg class="icon icon-warning"><use href="#i-warning"/></svg> Couldn't send your result to ${oppName} — check your connection and log it again.`, 'err');
-    }
+  _callFn('reportPendingResult', {
+    pendingId: request.id, winnerId: request.winnerId, loserId: request.loserId,
+    tricks: request.tricks, score: request.score, notes: request.notes,
+    clipUrl: request.clipUrl, resort: request.resort
+  }, { quietCodes: ['unavailable', 'internal'] }).catch(e => {
+    const network = ['unavailable', 'internal', 'deadline-exceeded'].includes(_fnErrCode(e));
+    if (network && attempt < 4) { setTimeout(() => _syncPendingRequest(request, attempt + 1), 1000 * Math.pow(2, attempt)); return; }
+    S.pending = S.pending.filter(r => r.id !== request.id);
+    save();
+    checkNotifications();
+    toast(network ? `Couldn't send your result to ${byId(request.opponentId)?.name || 'your opponent'}. Check your connection and log it again.` : e.message, 'err');
   });
 }
 
@@ -11426,18 +11254,7 @@ async function submitLog() {
 
   S.pending.push(request);
   save();
-  // Persist via an atomic arrayUnion instead of relying on the debounced full-document
-  // save() — two people logging games (or resolving other pending requests) within the
-  // same ~500ms window would otherwise silently drop each other's submission, since
-  // each client's full-document write only knows about its own local copy.
-  if (db) _syncPendingRequest(request);
-  // Rollout step 6b: the server-trusted copy the opponent's confirm/dispute is
-  // checked against. Same id as the state/global.pending entry.
-  _callFnQuiet('reportPendingResult', {
-    pendingId: request.id, winnerId: wId, loserId: lId,
-    tricks: request.tricks, score: request.score, notes: request.notes,
-    clipUrl: request.clipUrl, resort: request.resort
-  });
+  _syncPendingRequest(request);
 
   resetPicker('pp-lg-p2');
   document.getElementById('lg-winner').value='';
@@ -11485,7 +11302,8 @@ async function _submitLiveResult(liveSaved, liveGameId, game) {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { return await _callFn('submitMatchResult', payload); }
     catch (e) {
-      if (_fnErrCode(e) !== 'failed-precondition' || attempt === 3) return null;
+      // Same gameId every time, so a retry after lost signal can't count twice.
+      if (!['failed-precondition', 'unavailable', 'internal', 'deadline-exceeded'].includes(_fnErrCode(e)) || attempt === 3) return null;
       await new Promise(r => setTimeout(r, 2000 * Math.pow(2, attempt)));
     }
   }
@@ -11785,6 +11603,11 @@ function _statsClockStart() {
 
 function drawBoard() {
   const g = S.live;
+  // After a reload mid-duel the game can arrive before the riders do.
+  if (g && !(byId(g.p1) && byId(g.p2))) {
+    if (!_colPlayers) setTimeout(() => { if (S.live?.id === g.id) drawBoard(); }, 300);
+    return;
+  }
   const [p1, p2]  = [byId(g.p1), byId(g.p2)];
   const copierId  = g.setterId === g.p1 ? g.p2 : g.p1;
   const amISetter = currentUser?.id === g.setterId;
@@ -11829,10 +11652,10 @@ function drawBoard() {
           <div style="font-size:14px;font-weight:700;margin-bottom:14px;"><svg class="icon icon-scale"><use href="#i-scale"/></svg> Who sets first?</div>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="judgePickSetter('${p1.id}')">
-              ${avatarHtml(p1,'avatar-sm')} <span style="margin-left:6px;">${p1.name}</span>
+              ${avatarHtml(p1,'avatar-sm')} <span style="margin-left:6px;">${escHtml(p1.name)}</span>
             </button>
             <button class="btn btn-primary" onclick="judgePickSetter('${p2.id}')">
-              ${avatarHtml(p2,'avatar-sm')} <span style="margin-left:6px;">${p2.name}</span>
+              ${avatarHtml(p2,'avatar-sm')} <span style="margin-left:6px;">${escHtml(p2.name)}</span>
             </button>
           </div>`);
       } else {
@@ -11851,10 +11674,10 @@ function drawBoard() {
           <div style="font-size:13px;font-weight:700;margin-bottom:12px;">Who should set first?</div>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
             <button class="btn btn-outline btn-sm" style="display:flex;align-items:center;gap:6px;" onclick="voteForSetter('${p1p.id}')">
-              ${avatarHtml(p1p,'avatar-sm')} ${p1p.name}
+              ${avatarHtml(p1p,'avatar-sm')} ${escHtml(p1p.name)}
             </button>
             <button class="btn btn-outline btn-sm" style="display:flex;align-items:center;gap:6px;" onclick="voteForSetter('${p2p.id}')">
-              ${avatarHtml(p2p,'avatar-sm')} ${p2p.name}
+              ${avatarHtml(p2p,'avatar-sm')} ${escHtml(p2p.name)}
             </button>
           </div>`);
       } else {
@@ -12343,6 +12166,7 @@ function finishLive(winnerId, loserId) {
   // Store rating deltas as plain fields so both players receive them via Firestore snapshot
   g.ratingDelta = { winnerDelta: game.winnerDelta, loserDelta: game.loserDelta, winnerNew: game.player1EndRating, loserNew: game.player2EndRating };
   // Auto-record result in tournament bracket if this was a tournament match
+  let bracketMatch = null;
   if (g.tournamentId != null && g.tournamentRoundIdx != null && g.tournamentMatchIdx != null) {
     const tourney = getTourney(g.tournamentId);
     if (tourney) {
@@ -12350,6 +12174,7 @@ function finishLive(winnerId, loserId) {
       if (tm && !tm.winnerId) {
         tm.winnerId = winnerId;
         tm.status   = 'played';
+        bracketMatch = { id: g.tournamentId, round: g.tournamentRoundIdx, match: g.tournamentMatchIdx, winnerId, liveGameId: g.id };
         propagateBracket(tourney.rounds);
         // Check if tournament is complete
         const finalRound = tourney.rounds[tourney.rounds.length - 1];
@@ -12369,9 +12194,8 @@ function finishLive(winnerId, loserId) {
   _dropInvites(i => i.p1Id === g.p1 && i.p2Id === g.p2);
   // Force an immediate Firestore write (skip debounce) so the over:true state reaches
   // all clients before the local player can click "New Game" and wipe S.live to null.
-  clearTimeout(_saveTimer);
-  _saveToFirestore();
   const liveSaved = saveLiveGame(g, true);
+  if (bracketMatch) liveSaved.then(() => _social('recordMatch', bracketMatch, "Couldn't update the bracket. The organizer can record this match."));
   _submitLiveResult(liveSaved, g.id, game);
   stopLiveGamePoll();
   // Only show rating animation to the two players, not the judge
@@ -12428,6 +12252,9 @@ async function _goSaveClip() {
       // Cloudinary, not IndexedDB: the opponent and judge have to be able to see it.
       const url = await uploadClipToCloudinary(shot.file, pct => label(pct === 100 ? 'Processing…' : `Saving clip ${pct}%`));
       const game = S.games.find(g => g.id === shot.recordId);
+      if (shot.recordId) await _callFn('socialAction', { op: 'attachClip', gameId: shot.recordId, clipUrl: url }).catch(e => {
+        throw new Error(['internal', 'unavailable'].includes(_fnErrCode(e)) ? 'Clip upload failed. Check your connection and try again.' : e.message);
+      });
       if (game) { game.clipUrl = url; save(); }
       shot.saved = true;
       return true;
@@ -12671,6 +12498,7 @@ function abandonGame() {
   if (!amPlayer) {
     // Judge leaving — mark game as cancelled so players see a screen
     confirm_('Leave game?', 'The match will be cancelled and no result will be recorded.', () => {
+      if (S.live?.id !== g.id || S.live.over) return; // ended while the dialog was open
       const judgeName = currentUser.name;
       addLog('<svg class="icon icon-scale"><use href="#i-scale"/></svg>', `${judgeName} left — match cancelled. No result recorded.`);
       S.live.over = true;
@@ -12694,8 +12522,11 @@ function abandonGame() {
     'Abandon game?',
     `You will automatically lose — your letters jump to S·K·I and ${winner.name} wins. Rating changes apply.`,
     () => {
-      g.letters[loserId] = 3; // complete SKI = forfeit
-      g.forfeitBy = loserId;
+      // The game may have moved on while the dialog was open: S.live is replaced
+      // on every snapshot, so `g` from above can be a stale copy.
+      if (S.live?.id !== g.id || S.live.over) return;
+      S.live.letters[loserId] = 3; // complete SKI = forfeit
+      S.live.forfeitBy = loserId;
       addLog('<svg class="icon icon-flag"><use href="#i-flag"/></svg>', `${currentUser.name} abandoned the game — forfeit! ${winner.name} wins.`);
       finishLive(winnerId, loserId);
     }
@@ -12778,32 +12609,6 @@ function renderPlayers() {
 }
 
 
-
-// Atomically mutate a single item (matched by `id`) inside an array field on the
-// shared state/global doc, via a transaction that reads the field fresh and writes
-// back only that field — not the whole document. Used for status changes/removals
-// on friendRequests/challenges so that, e.g., one person accepting a request can't
-// be silently dropped by another client's regular debounced full-document save
-// landing moments later with a stale copy of the same array (the same race class
-// already fixed for messages/pending/reports/tournaments elsewhere in this file).
-// `mutate(item)` returns the replacement item, or null/undefined to remove it.
-async function _updateArrayField(fieldName, itemId, mutate) {
-  if (!db) return;
-  const ref = db.collection('state').doc('global');
-  try {
-    await db.runTransaction(async tx => {
-      const snap = await tx.get(ref);
-      const arr = (snap.data() && snap.data()[fieldName]) || [];
-      const idx = arr.findIndex(x => x.id === itemId);
-      if (idx === -1) return; // already removed/mutated by someone else — nothing to do
-      const updated = mutate(arr[idx]);
-      const next = updated
-        ? [...arr.slice(0, idx), updated, ...arr.slice(idx + 1)]
-        : [...arr.slice(0, idx), ...arr.slice(idx + 1)];
-      tx.update(ref, { [fieldName]: next });
-    });
-  } catch (e) { console.warn(`${fieldName} update failed:`, e); }
-}
 
 // ═══════════════════════════════════════════════════════
 //  FRIENDS
@@ -13165,7 +12970,7 @@ function renderExplore() {
             <div class="reel-action-icon">
               ${poster.avatarUrl ? `<img src="${poster.avatarUrl}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">` : `<div class="avatar" style="width:36px;height:36px;font-size:13px;background:${avatarGrad(poster.id)};border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;">${initials(poster.name)}</div>`}
             </div>
-            <div class="reel-action-label">${poster.name.split(' ')[0]}</div>
+            <div class="reel-action-label">${escHtml(poster.name.split(' ')[0])}</div>
           </div>
           <div class="reel-action-btn" onclick="toggleLike('${item.id}',this)">
             <div class="reel-action-icon" style="${likedC ? 'background:rgba(255,90,95,0.25);' : ''}">
@@ -13224,7 +13029,7 @@ function renderExplore() {
               <div class="reel-action-icon">
                 ${winner.avatarUrl ? `<img src="${winner.avatarUrl}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">` : `<div class="avatar" style="width:36px;height:36px;font-size:13px;background:${avatarGrad(winner.id)};border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;">${initials(winner.name)}</div>`}
               </div>
-              <div class="reel-action-label">${winner.name.split(' ')[0]}</div>
+              <div class="reel-action-label">${escHtml(winner.name.split(' ')[0])}</div>
             </div>
             <div class="reel-action-btn" onclick="toggleLike('${item.id}',this)">
               <div class="reel-action-icon" style="${iLiked(item.id) ? 'background:rgba(255,90,95,0.25);' : ''}">
@@ -13490,15 +13295,7 @@ function postComment() {
   S.comments[_commentsItemId].push(comment);
   input.value = '';
   save();
-  // Persist via an atomic arrayUnion on the per-item dot-path (comments is excluded
-  // from the regular full-document save — see _saveToFirestore) so two people
-  // commenting on the same clip in the same debounce window can't drop each other's
-  // comment, same class of bug fixed earlier for messages/friendRequests/challenges.
-  if (db) {
-    db.collection('state').doc('global').update({
-      [`comments.${_commentsItemId}`]: firebase.firestore.FieldValue.arrayUnion(comment)
-    }).catch(e => console.warn('Comment post failed:', e));
-  }
+  _social('comment', { itemId: _commentsItemId, commentId: comment.id, text }).then(ok => { if (!ok && _commentsItemId) renderCommentsList(_commentsItemId); });
   renderCommentsList(_commentsItemId);
   // Update count badge on the card
   const countEl = document.getElementById(`comment-count-${_commentsItemId}`);
@@ -13509,19 +13306,9 @@ function deleteComment(itemId, commentId) {
   if (!S.comments?.[itemId]) return;
   const comment = S.comments[itemId].find(c => c.id === commentId);
   S.comments[itemId] = S.comments[itemId].filter(c => c.id !== commentId);
-  const hadLikes = !!S.commentLikes?.[commentId];
   delete S.commentLikes?.[commentId];
   save();
-  if (db && comment) {
-    db.collection('state').doc('global').update({
-      [`comments.${itemId}`]: firebase.firestore.FieldValue.arrayRemove(comment)
-    }).catch(e => console.warn('Comment delete failed:', e));
-    if (hadLikes) {
-      db.collection('state').doc('global').update({
-        [`commentLikes.${commentId}`]: firebase.firestore.FieldValue.delete()
-      }).catch(e => console.warn('Comment-like cleanup failed:', e));
-    }
-  }
+  if (comment) _social('deleteComment', { itemId, commentId });
   renderCommentsList(itemId, true);
   const countEl = document.getElementById(`comment-count-${itemId}`);
   if (countEl) countEl.textContent = getCommentCount(itemId) || '';
@@ -13549,17 +13336,7 @@ function toggleCommentLike(commentId, el) {
   if (liking) arr.push(currentUser.id);
   else arr.splice(idx, 1);
   save();
-  // Same per-item dot-path arrayUnion/arrayRemove pattern as toggleLike/postComment —
-  // commentLikes is excluded from the regular full-document save (see _saveToFirestore)
-  // so two people liking the same comment in the same debounce window can't drop
-  // each other's like.
-  if (db) {
-    const fieldPath = `commentLikes.${commentId}`;
-    const op = liking ? firebase.firestore.FieldValue.arrayUnion(currentUser.id)
-                       : firebase.firestore.FieldValue.arrayRemove(currentUser.id);
-    db.collection('state').doc('global').update({ [fieldPath]: op })
-      .catch(e => console.warn('Comment like toggle failed:', e));
-  }
+  _social('commentLike', { commentId, on: liking });
   // Animate just the tapped button in place, same approach as toggleLike
   const btn = el ? el.closest('.comment-like-btn') : null;
   if (btn) {
@@ -14378,7 +14155,7 @@ function pcHandleFile(file) {
   document.getElementById('pc-drop-label').style.display   = 'none';
   document.getElementById('pc-drop-preview').style.display = 'block';
   document.getElementById('pc-drop-preview').innerHTML =
-    `<svg class="icon icon-check-circle icon-success"><use href="#i-check-circle"/></svg> <strong>${file.name}</strong><br><span style="color:var(--text-muted);font-weight:400;">${(file.size/1048576).toFixed(1)} MB — tap to change</span>`;
+    `<svg class="icon icon-check-circle icon-success"><use href="#i-check-circle"/></svg> <strong>${escHtml(file.name)}</strong><br><span style="color:var(--text-muted);font-weight:400;">${(file.size/1048576).toFixed(1)} MB — tap to change</span>`;
 }
 
 function pcHandleDrop(e) {
@@ -14406,7 +14183,7 @@ async function submitPostClip() {
     });
 
     const clip = {
-      id:       'clip_' + Date.now(),
+      id:       'clip_' + Date.now() + uid().slice(-4), // two riders can post in the same millisecond
       _type:    'clip',
       posterId: currentUser.id,
       clipUrl,
@@ -14414,8 +14191,11 @@ async function submitPostClip() {
       resort,
       date: Date.now(),
     };
+    await _callFn('socialAction', { op: 'postClip', id: clip.id, clipUrl, caption, resort }).catch(e => {
+      throw Object.assign(new Error(['internal', 'unavailable'].includes(_fnErrCode(e)) ? 'Upload failed — check your connection and try again' : e.message), { expected: true });
+    });
     if (!S.clips) S.clips = [];
-    S.clips.push(clip);
+    if (!S.clips.some(c => c.id === clip.id)) S.clips.push(clip);
     save();
     closePostClip();
     toast('Clip posted! <svg class="icon icon-skis"><use href="#i-skis"/></svg>', 'ok');
@@ -14447,17 +14227,7 @@ function toggleLike(itemId, el) {
   if (liking) arr.push(currentUser.id);
   else arr.splice(idx, 1);
   save();
-  // Persist via an atomic arrayUnion/arrayRemove on the per-item dot-path (likes is
-  // excluded from the regular full-document save — see _saveToFirestore) so two
-  // people liking the same clip in the same debounce window can't drop each other's
-  // like, same class of bug fixed earlier for messages/friendRequests/challenges.
-  if (db) {
-    const fieldPath = `likes.${itemId}`;
-    const op = liking ? firebase.firestore.FieldValue.arrayUnion(currentUser.id)
-                       : firebase.firestore.FieldValue.arrayRemove(currentUser.id);
-    db.collection('state').doc('global').update({ [fieldPath]: op })
-      .catch(e => console.warn('Like toggle failed:', e));
-  }
+  _social('like', { itemId, on: liking });
 
   // Animate the tapped button immediately without full re-render
   const btn = el ? el.closest('.reel-action-btn') : null;
@@ -14500,6 +14270,7 @@ function iLiked(itemId) {
 function deleteClip(clipId) {
   S.clips = (S.clips || []).filter(c => c.id !== clipId);
   save();
+  _social('deleteClip', { id: clipId });
   renderExplore();
 }
 
@@ -15101,7 +14872,7 @@ function deleteMsg(id) {
 }
 
 function escHtml(str) {
-  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 // ═══════════════════════════════════════════════════════
@@ -15825,13 +15596,12 @@ function sendChallenge() {
   };
   S.challenges.push(challenge);
   save();
-  // Persist via an atomic arrayUnion (challenges is excluded from the regular
-  // full-document save — see _saveToFirestore), same reasoning as friendRequests.
-  if (db) {
-    db.collection('state').doc('global').update({
-      challenges: firebase.firestore.FieldValue.arrayUnion(challenge)
-    }).catch(e => console.warn('Challenge send failed:', e));
-  }
+  if (db) db.collection('challenges').doc(challenge.id).set(challenge).catch(e => {
+    _reportError(e, 'challenge-send');
+    S.challenges = S.challenges.filter(c => c.id !== challenge.id);
+    checkNotifications();
+    toast("Your challenge didn't send. Try again.", 'err');
+  });
   checkNotifications();
   closeModal('challenge-modal');
   const dateStr = new Date(dateVal + 'T12:00').toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
@@ -16103,22 +15873,14 @@ function submitReport() {
     createdAt: Date.now()
   };
 
-  if (!Array.isArray(S.reports)) S.reports = [];
-  S.reports.push(report);
-  save();
-  // Persist via an atomic arrayUnion, same pattern as sendMessage/challenges —
-  // two people filing reports in the same debounce window shouldn't be able
-  // to drop each other's report.
-  if (db) {
-    db.collection('state').doc('global').update({
-      reports: firebase.firestore.FieldValue.arrayUnion(report)
-    }).catch(e => console.warn('Report submit failed:', e));
-  }
   closeModal('report-modal');
   if (document.getElementById('report-block').checked && !isBlocked(_reportTargetId)) {
     blockPlayer(_reportTargetId, { skipConfirm: true });
   }
-  toast(`Report submitted. Thanks for helping keep Slope Battles safe.`, 'ok');
+  if (!db) return toast("Your report didn't send. Check your connection and try again.", 'err');
+  db.collection('reports').doc(report.id).set(report)
+    .then(() => toast(`Report submitted. Thanks for helping keep Slope Battles safe.`, 'ok'))
+    .catch(e => { _reportError(e, 'report'); toast("Your report didn't send. Try again, or email support@slopebattles.com.", 'err'); });
 }
 
 function acceptChallenge(id) {
@@ -16126,7 +15888,7 @@ function acceptChallenge(id) {
   if (!c) return;
   c.status = 'accepted';
   save();
-  _updateArrayField('challenges', id, x => ({ ...x, status: 'accepted' }));
+  _mirrorWrite('challenge accept', () => db.collection('challenges').doc(id).update({ status: 'accepted' }));
   checkNotifications();
   renderConfirmations();
   const dateStr = new Date(c.date + 'T12:00').toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
@@ -16136,7 +15898,7 @@ function acceptChallenge(id) {
 function declineChallenge(id) {
   S.challenges = (S.challenges || []).filter(x => x.id !== id);
   save();
-  _updateArrayField('challenges', id, () => null);
+  _mirrorWrite('challenge delete', () => db.collection('challenges').doc(id).delete());
   checkNotifications();
   renderConfirmations();
   toast('Challenge declined.', 'ok');
@@ -16157,7 +15919,7 @@ function startChallengeGame(challengeId) {
 function cancelChallenge(id) {
   S.challenges = (S.challenges || []).filter(x => x.id !== id);
   save();
-  _updateArrayField('challenges', id, () => null);
+  _mirrorWrite('challenge delete', () => db.collection('challenges').doc(id).delete());
   checkNotifications();
   renderConfirmations();
   toast('Challenge cancelled.', 'ok');
@@ -16183,64 +15945,6 @@ function tourneyStatus(t) {
   return 'setup';
 }
 
-// ── Seeding: sort participants by rating desc ────────────
-function seedParticipants(participants) {
-  return [...participants].sort((a, b) => {
-    const ra = byId(a.id)?.rating ?? 400;
-    const rb = byId(b.id)?.rating ?? 400;
-    return rb - ra;
-  });
-}
-
-// ── Build single-elimination bracket ────────────────────
-// Returns array of rounds; each round = array of match objects.
-function buildSingleElimBracket(seededParticipants) {
-  const n = seededParticipants.length;
-  if (n < 2) return [];
-
-  // Power of 2 ceiling
-  let slots = 1;
-  while (slots < n) slots *= 2;
-  const byes = slots - n;
-
-  // Round 1: interleave seeds and byes
-  // Standard single-elim seeding: 1 vs last, 2 vs second-last, etc.
-  // With byes, top seeds get the byes (auto-advance).
-  const round1 = [];
-  const padded = [...seededParticipants];
-  // Fill with null (BYE) up to slots
-  while (padded.length < slots) padded.push(null);
-
-  // Create pairs: seed 0 vs seed (slots-1), seed 1 vs seed (slots-2), …
-  for (let i = 0; i < slots / 2; i++) {
-    round1.push({
-      id: uid(),
-      p1: padded[i],         // p1: { id, name }
-      p2: padded[slots-1-i], // null = BYE
-      winnerId: null,
-      status: 'pending',
-      round: 1,
-      matchIndex: i
-    });
-  }
-
-  const rounds = [round1];
-  // Build subsequent rounds as empty shells (TBD)
-  let prevCount = slots / 2;
-  let roundNum = 2;
-  while (prevCount > 1) {
-    const count = prevCount / 2;
-    const round = [];
-    for (let i = 0; i < count; i++) {
-      round.push({ id: uid(), p1: null, p2: null, winnerId: null, status: 'pending', round: roundNum, matchIndex: i });
-    }
-    rounds.push(round);
-    prevCount = count;
-    roundNum++;
-  }
-  return rounds;
-}
-
 // Auto-advance BYE matches and propagate winners forward
 function propagateBracket(rounds) {
   for (let ri = 0; ri < rounds.length; ri++) {
@@ -16261,23 +15965,6 @@ function propagateBracket(rounds) {
       }
     }
   }
-}
-
-// ── Build round-robin matches ────────────────────────────
-function buildRoundRobinMatches(participants) {
-  const matches = [];
-  for (let i = 0; i < participants.length; i++) {
-    for (let j = i + 1; j < participants.length; j++) {
-      matches.push({
-        id: uid(),
-        p1: participants[i],
-        p2: participants[j],
-        winnerId: null,
-        status: 'pending'
-      });
-    }
-  }
-  return matches;
 }
 
 // ── Open create modal ────────────────────────────────────
@@ -16491,6 +16178,7 @@ function createTournament() {
   };
   S.tournaments.push(t);
   save();
+  _social('createTournament', { id: t.id, name, format, dateVal, resort, inviteeIds: invitees.map(i => i.id) });
   checkNotifications();
   closeModal('create-tourney-modal');
   track('tournament_created', { format });
@@ -16509,6 +16197,7 @@ function acceptTourneyInvite(tourneyId) {
     t.participants.push({ id: currentUser.id, name: currentUser.name });
   }
   save();
+  _social('answerTournament', { id: tourneyId, accept: true });
   checkNotifications();
   renderTournaments();
   toast('You joined the tournament! <svg class="icon icon-trophy"><use href="#i-trophy"/></svg>', 'ok');
@@ -16520,6 +16209,7 @@ function declineTourneyInvite(tourneyId) {
   const inv = (t.invitees || []).find(i => i.id === currentUser.id);
   if (inv) inv.status = 'declined';
   save();
+  _social('answerTournament', { id: tourneyId, accept: false });
   checkNotifications();
   renderTournaments();
   toast('Tournament invite declined.', 'ok');
@@ -16532,22 +16222,10 @@ function startTournament(tourneyId) {
   if (t.participants.length < 3) { toast('Need at least 3 participants to start.', 'err'); return; }
   if (t.participants.length > 32) { toast('Maximum 32 participants allowed.', 'err'); return; }
 
-  // Drop anyone who didn't accept — remove pending invites entirely
-  t.invitees = (t.invitees || []).filter(i => i.status !== 'pending');
-
-  const seeded = seedParticipants(t.participants);
-  if (t.format === 'single-elim') {
-    t.rounds = buildSingleElimBracket(seeded);
-    propagateBracket(t.rounds);
-  } else {
-    t.matches = buildRoundRobinMatches(seeded);
-  }
-  t.status = 'active';
-
-  save();
-  renderTournaments();
-  openTourneyDetail(tourneyId);
-  toast('Tournament started! Bracket is live. <svg class="icon icon-trophy"><use href="#i-trophy"/></svg>', 'ok');
+  // The server seeds and builds the bracket; it arrives with the next snapshot.
+  _social('startTournament', { id: tourneyId }).then(ok => {
+    if (ok) toast('Tournament started! Bracket is live. <svg class="icon icon-trophy"><use href="#i-trophy"/></svg>', 'ok');
+  });
 }
 
 // ── Delete tournament (creator only) ─────────────────────
@@ -16555,6 +16233,7 @@ function deleteTournament(tourneyId) {
   confirm_('Delete tournament?', 'This cannot be undone — all bracket data will be lost.', () => {
     S.tournaments = (S.tournaments || []).filter(t => t.id !== tourneyId);
     save();
+    _social('deleteTournament', { id: tourneyId });
     closeModal('tourney-detail-modal');
     renderTournaments();
     toast('Tournament deleted.', 'ok');
@@ -16612,6 +16291,7 @@ function recordMatchWinner(tourneyId, roundIdx, matchIdx, winnerId) {
   const t = getTourney(tourneyId);
   if (!t) return;
   const m = t.rounds[roundIdx][matchIdx];
+  _social('recordMatch', { id: tourneyId, round: roundIdx, match: matchIdx, winnerId });
   m.winnerId = winnerId;
   m.status = 'played';
   propagateBracket(t.rounds);
@@ -16633,6 +16313,7 @@ function recordRRWinner(tourneyId, matchId, winnerId) {
   if (!t) return;
   const m = (t.matches || []).find(m => m.id === matchId);
   if (!m) return;
+  _social('recordMatch', { id: tourneyId, matchId, winnerId });
   m.winnerId = winnerId;
   m.status = 'played';
   // Check if all matches played
@@ -17094,8 +16775,8 @@ function pickMatchWinner(tourneyId, roundIdx, matchIdx) {
     <div style="background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:28px 24px;max-width:320px;width:90%;text-align:center;">
       <div style="font-size:15px;font-weight:700;margin-bottom:18px;">Who won this match?</div>
       <div style="display:flex;gap:12px;">
-        <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="recordMatchWinner('${tourneyId}',${roundIdx},${matchIdx},'${m.p1.id}');document.getElementById('pick-winner-overlay').remove();">${m.p1.name}</button>
-        <button class="btn btn-accent"  style="flex:1;justify-content:center;" onclick="recordMatchWinner('${tourneyId}',${roundIdx},${matchIdx},'${m.p2.id}');document.getElementById('pick-winner-overlay').remove();">${m.p2.name}</button>
+        <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="recordMatchWinner('${tourneyId}',${roundIdx},${matchIdx},'${m.p1.id}');document.getElementById('pick-winner-overlay').remove();">${escHtml(m.p1.name)}</button>
+        <button class="btn btn-accent"  style="flex:1;justify-content:center;" onclick="recordMatchWinner('${tourneyId}',${roundIdx},${matchIdx},'${m.p2.id}');document.getElementById('pick-winner-overlay').remove();">${escHtml(m.p2.name)}</button>
       </div>
       <button class="btn btn-ghost btn-sm" style="margin-top:14px;width:100%;justify-content:center;" onclick="document.getElementById('pick-winner-overlay').remove()">Cancel</button>
     </div>`;
@@ -17164,8 +16845,8 @@ function pickRRWinner(tourneyId, matchId) {
     <div style="background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:28px 24px;max-width:320px;width:90%;text-align:center;">
       <div style="font-size:15px;font-weight:700;margin-bottom:18px;">Who won this match?</div>
       <div style="display:flex;gap:12px;">
-        <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="recordRRWinner('${tourneyId}','${matchId}','${m.p1.id}');document.getElementById('pick-winner-overlay').remove();">${m.p1.name}</button>
-        <button class="btn btn-accent"  style="flex:1;justify-content:center;" onclick="recordRRWinner('${tourneyId}','${matchId}','${m.p2.id}');document.getElementById('pick-winner-overlay').remove();">${m.p2.name}</button>
+        <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="recordRRWinner('${tourneyId}','${matchId}','${m.p1.id}');document.getElementById('pick-winner-overlay').remove();">${escHtml(m.p1.name)}</button>
+        <button class="btn btn-accent"  style="flex:1;justify-content:center;" onclick="recordRRWinner('${tourneyId}','${matchId}','${m.p2.id}');document.getElementById('pick-winner-overlay').remove();">${escHtml(m.p2.name)}</button>
       </div>
       <button class="btn btn-ghost btn-sm" style="margin-top:14px;width:100%;justify-content:center;" onclick="document.getElementById('pick-winner-overlay').remove()">Cancel</button>
     </div>`;
@@ -17420,11 +17101,6 @@ function confirmGame(id) {
   });
   S.pending = S.pending.filter(r => r.id !== id);
   save();
-  if (db) {
-    db.collection('state').doc('global').update({
-      pending: firebase.firestore.FieldValue.arrayRemove(req)
-    }).catch(e => console.warn('Pending removal sync failed:', e));
-  }
 
   showRatingAnim(byId(req.winnerId), byId(req.loserId), game);
   toast('Confirmed! Ratings updated <svg class="icon icon-check-circle icon-success"><use href="#i-check-circle"/></svg>', 'ok');
@@ -17454,11 +17130,6 @@ function disputeGame(id) {
 
       S.pending = S.pending.filter(r => r.id !== id);
       save();
-      if (db) {
-        db.collection('state').doc('global').update({
-          pending: firebase.firestore.FieldValue.arrayRemove(req)
-        }).catch(e => console.warn('Pending removal sync failed:', e));
-      }
       toast('Result disputed — both players received a <svg class="icon icon-bolt"><use href="#i-bolt"/></svg> strike.', 'ok');
       checkNotifications();
       renderConfirmations();
@@ -17487,11 +17158,6 @@ function cancelPending(id) {
       save();
       // Rollout step 6b: settle it server-side too, so it can't be confirmed later.
       if (req) _callFnQuiet('cancelPendingResult', { pendingId: id });
-      if (db && req) {
-        db.collection('state').doc('global').update({
-          pending: firebase.firestore.FieldValue.arrayRemove(req)
-        }).catch(e => console.warn('Pending removal sync failed:', e));
-      }
       toast('Submission cancelled.', 'ok');
       checkNotifications();
       renderConfirmations();
@@ -17685,6 +17351,7 @@ function acceptLiveInvite(inviteId) {
       tournamentRoundIdx: inv.tournamentRoundIdx ?? null,
       tournamentMatchIdx: inv.tournamentMatchIdx ?? null
     };
+    _createdLiveGameId = gameId;
     saveLiveGame(S.live, true);
     subscribeLiveGame(gameId);
   };
@@ -18752,8 +18419,17 @@ function handleAvatarUpload(e) {
 function clearAvatar() {
   const p = S.players.find(x => x.id === currentUser.id);
   if (!p) return;
+  const old = p.avatarUrl;
   delete p.avatarUrl;
+  delete _avatarCache[p.id];
+  _dirtyAvatars.delete(p.id);
   save();
+  // The stored photo has to go too, or it's back on the next load.
+  if (db) db.collection('avatars').doc(p.id).delete().catch(e => {
+    _reportError(e, 'remove-avatar');
+    if (old) _avatarCache[p.id] = old;
+    toast("Couldn't remove your photo. Check your connection and try again.", 'err');
+  });
   toast('Photo removed', 'ok');
   renderMyProfile();
   updateSidebarAvatar();
@@ -19176,7 +18852,17 @@ function adminTab(tab) {
   else if (tab === 'data')    renderAdminData(panel);
 }
 
+// Emails are private to each rider and the admin, so they're fetched, not in S.
+let _adminEmails = null;
+async function _loadAdminEmails(tab) {
+  if (_adminEmails || !db) return;
+  try { _adminEmails = new Map(_cleanDocs(await db.collection('users').get()).map(u => [u.id, u.email || ''])); }
+  catch (e) { console.warn('Admin email load failed:', e.code || e.message); return; }
+  if (_adminTab === tab) adminTab(tab);
+}
+
 function renderAdminUsers(panel) {
+  _loadAdminEmails('users');
   // Drive off S.players (Firestore source of truth) so ALL accounts are visible,
   // not just those in this browser's localStorage.
   const players = [...S.players].sort((a,b) => (a.name||'').localeCompare(b.name||''));
@@ -19190,7 +18876,7 @@ function renderAdminUsers(panel) {
           ${players.length ? players.map(p => {
             return `<tr>
               <td style="font-weight:600;">${escHtml(p.name||'')}</td>
-              <td style="color:var(--text-muted);font-size:12px;">${escHtml(p.email||'')}</td>
+              <td style="color:var(--text-muted);font-size:12px;">${escHtml(_adminEmails?.get(p.id) || '')}</td>
               <td>${p.riderType === 'boarder' ? '<svg class="icon icon-snowboard"><use href="#i-snowboard"/></svg>' : '<svg class="icon icon-skier"><use href="#i-skier"/></svg>'}</td>
               <td>${p.gamesPlayed || 0}</td>
               <td style="color:var(--primary);">${p.rating ? fmt(p.rating) : '—'}</td>
@@ -19211,12 +18897,7 @@ function adminDeleteUser(id) {
     // everyone's `friends`, and their friendRequests/ docs.
     const res = await _callFnOrToast('deletePlayer', { playerId: id }, `Couldn't delete ${p.name}.`);
     if (!res) return;
-    if (db) db.collection('users').doc(id).delete().catch(()=>{});
     S.players = S.players.filter(x => x.id !== id);
-    S.challenges = (S.challenges||[]).filter(c => c.fromId !== id && c.toId !== id);
-    S.tournaments = (S.tournaments||[]).filter(t => t.creatorId !== id);
-    save(); // tournaments
-    _purgeGlobalFor(id); // challenges, targeted
     toast(`${p.name} deleted.`, 'ok');
     renderAdminStats();
     adminTab('users');
@@ -19266,8 +18947,12 @@ function adminDeleteGame(id) {
   });
 }
 
-function renderAdminReports(panel) {
-  const reports = [...(S.reports || [])].sort((a,b) => b.createdAt - a.createdAt);
+let _adminReports = [];
+async function renderAdminReports(panel) {
+  try { _adminReports = _cleanDocs(await db.collection('reports').get()); }
+  catch (e) { panel.innerHTML = '<div class="admin-card" style="padding:20px;">Couldn\'t load reports.</div>'; return; }
+  if (_adminTab !== 'reports') return;
+  const reports = [..._adminReports].sort((a,b) => b.createdAt - a.createdAt);
   panel.innerHTML = `
     <div class="admin-card">
       <table class="admin-table">
@@ -19293,25 +18978,16 @@ function renderAdminReports(panel) {
 }
 
 function adminResolveReport(id) {
-  const r = (S.reports || []).find(x => x.id === id);
-  if (!r) return;
-  r.status = 'resolved';
-  save();
-  // save()'s debounced full-doc write always strips `reports` (it's normally
-  // only appended via arrayUnion in submitReport) — write the updated array
-  // directly here so the resolve actually reaches Firestore.
-  if (db) db.collection('state').doc('global').update({ reports: S.reports }).catch(e => console.warn('Report resolve sync failed:', e));
-  toast('Report marked resolved.', 'ok');
-  adminTab('reports');
+  db.collection('reports').doc(id).update({ status: 'resolved' })
+    .then(() => { toast('Report marked resolved.', 'ok'); adminTab('reports'); })
+    .catch(() => toast("Couldn't update that report.", 'err'));
 }
 
 function adminDeleteReport(id) {
   confirm_('Delete Report', 'Remove this report permanently?', () => {
-    S.reports = (S.reports || []).filter(x => x.id !== id);
-    save();
-    if (db) db.collection('state').doc('global').update({ reports: S.reports }).catch(e => console.warn('Report delete sync failed:', e));
-    toast('Report deleted.', 'ok');
-    adminTab('reports');
+    db.collection('reports').doc(id).delete()
+      .then(() => { toast('Report deleted.', 'ok'); adminTab('reports'); })
+      .catch(() => toast("Couldn't delete that report.", 'err'));
   });
 }
 
@@ -19369,9 +19045,10 @@ function adminResetRating(id) {
 }
 
 function renderAdminData(panel) {
+  _loadAdminEmails('data');
   // Count duplicates for info display
   const emailCounts = {};
-  S.players.forEach(p => { if (p.email) emailCounts[p.email] = (emailCounts[p.email]||0) + 1; });
+  S.players.forEach(p => { const e = _adminEmails?.get(p.id); if (e) emailCounts[e] = (emailCounts[e]||0) + 1; });
   const dupCount = Object.values(emailCounts).reduce((acc, c) => acc + (c > 1 ? c - 1 : 0), 0);
 
 
@@ -19422,7 +19099,7 @@ function adminDeduplicatePlayers() {
   const toKeep = [];
   const sorted = [...S.players].sort((a,b) => (b.gamesPlayed||0) - (a.gamesPlayed||0) || (b.createdAt||0) - (a.createdAt||0));
   for (const p of sorted) {
-    const key = p.email || p.id;
+    const key = _adminEmails?.get(p.id) || p.id;
     if (!seen[key]) { seen[key] = true; toKeep.push(p); }
   }
   const removed = S.players.length - toKeep.length;
@@ -19465,7 +19142,7 @@ async function adminWipeGameData() {
   try { localStorage.removeItem(userStoreKey()); } catch(_) {}
   if (db) {
     await db.collection('state').doc('global').set(_EMPTY_GLOBAL).catch(e => console.warn(e));
-    await _adminWipeCollections(['players', 'games', 'messages', 'friendRequests', 'liveGames', 'liveInvites']);
+    await _adminWipeCollections(['players', 'games', 'messages', 'friendRequests', 'liveGames', 'liveInvites', 'challenges']);
   }
   _wipeInProgress = false;
   toast('Game data wiped.', 'ok');
@@ -19494,7 +19171,7 @@ async function adminWipeEverything() {
       const asnap = await db.collection('avatars').get();
       for (const d of asnap.docs) await d.ref.delete();
     } catch(e) { console.warn('avatars wipe:', e); }
-    await _adminWipeCollections(['players', 'games', 'messages', 'friendRequests', 'liveGames', 'liveInvites']);
+    await _adminWipeCollections(['players', 'games', 'messages', 'friendRequests', 'liveGames', 'liveInvites', 'challenges']);
   }
 
   toast('Everything wiped. Reloading…', 'ok');

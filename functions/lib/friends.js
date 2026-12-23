@@ -1,7 +1,7 @@
 'use strict';
 
 const { FieldValue } = require('firebase-admin/firestore');
-const { requireAuth, requireNonEmptyString, HttpsError } = require('./validate');
+const { requireAuth, requireId, HttpsError } = require('./validate');
 const { resolveCallerPlayerId } = require('./identity');
 
 /**
@@ -20,7 +20,7 @@ const { resolveCallerPlayerId } = require('./identity');
  */
 async function acceptFriendRequestHandler(db, request) {
   const uid = requireAuth(request);
-  const requestId = requireNonEmptyString((request.data || {}).requestId, 'requestId');
+  const requestId = requireId((request.data || {}).requestId, 'requestId');
 
   return db.runTransaction(async (tx) => {
     const callerId = await resolveCallerPlayerId(tx, db, uid);
@@ -64,7 +64,7 @@ async function acceptFriendRequestHandler(db, request) {
  */
 async function removeFriendHandler(db, request) {
   const uid = requireAuth(request);
-  const otherId = requireNonEmptyString((request.data || {}).otherId, 'otherId');
+  const otherId = requireId((request.data || {}).otherId, 'otherId');
 
   return db.runTransaction(async (tx) => {
     const callerId = await resolveCallerPlayerId(tx, db, uid);

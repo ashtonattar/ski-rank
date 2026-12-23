@@ -23,6 +23,18 @@ function liveInviteCreated(i) {
     body: judge ? `${i.fromName || 'Someone'} wants you to judge their game` : `${i.fromName || 'Someone'} challenged you. Accept to start.` }];
 }
 
+function challengeCreated(c) {
+  if (!c || c.status !== 'pending') return [];
+  return [{ to: c.toId, fromId: c.fromId, view: 'confirmations',
+    title: 'New challenge', body: `${c.fromName || 'Someone'} challenged you to a duel${c.resort ? ` at ${c.resort}` : ''}` }];
+}
+
+function challengeUpdated(before, after) {
+  if (!before || !after || before.status !== 'pending' || after.status !== 'accepted') return [];
+  return [{ to: after.fromId, fromId: after.toId, view: 'confirmations',
+    title: 'Challenge accepted', body: `${after.toName || 'Your opponent'} accepted. See you on the mountain.` }];
+}
+
 function messageCreated(m) {
   if (!m || !m.toId) return [];
   const text = String(m.text || '').trim();
@@ -104,4 +116,4 @@ async function globalChanged(before, after, { posterOf, nameOf }) {
   return out;
 }
 
-module.exports = { friendRequestCreated, liveInviteCreated, messageCreated, pendingResultCreated, globalChanged };
+module.exports = { friendRequestCreated, challengeCreated, challengeUpdated, liveInviteCreated, messageCreated, pendingResultCreated, globalChanged };

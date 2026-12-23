@@ -33,6 +33,10 @@ async function expireNotificationsJob(db, now = Date.now()) {
     if (expired(d.data().createdAt, LIVE_INVITE_TTL_MS, now)) { await d.ref.delete(); counts.liveInvites++; }
   }
 
+  for (const d of (await db.collection('challenges').get()).docs) {
+    if (challengeExpired(d.data(), now)) { await d.ref.delete(); counts.challenges++; }
+  }
+
   // An expired result is settled as 'expired' so neither confirm nor dispute
   // can act on it later (both require their own resolution kind).
   const pr = await db.collection('pendingResults').get();
@@ -48,8 +52,8 @@ async function expireNotificationsJob(db, now = Date.now()) {
     await d.ref.delete();
   }
 
-  // state/global.pending and .challenges are never written by the client's
-  // full-document save (only targeted updates), so a transaction here is safe.
+  // Every writer of state/global uses a transaction, so one here is safe.
+  // .challenges is only what older builds left behind (challenges/ now).
   const globalRef = db.collection('state').doc('global');
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(globalRef);
@@ -60,10 +64,11 @@ async function expireNotificationsJob(db, now = Date.now()) {
     const keepP = pending.filter((p) => !(p && p.status === 'pending' && expired(p.date, NOTIF_TTL_MS, now)));
     const keepC = challenges.filter((c) => !(c && challengeExpired(c, now)));
     counts.pending = pending.length - keepP.length;
-    counts.challenges = challenges.length - keepC.length;
+    const oldC = challenges.length - keepC.length;
+    counts.challenges += oldC;
     const upd = {};
     if (counts.pending) upd.pending = keepP;
-    if (counts.challenges) upd.challenges = keepC;
+    if (oldC) upd.challenges = keepC;
     if (Object.keys(upd).length) tx.update(globalRef, upd);
   });
   return counts;

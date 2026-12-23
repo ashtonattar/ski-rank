@@ -107,8 +107,8 @@ async function main() {
   await check('B. legacy player whose doc lacks firebaseUid is locked out entirely (intended fallback)', async () => {
     await assertFails(legacy.doc('players/legacy-unlinked-id').update({ name: 'Nope' }));
   });
-  await check('C. legacy self-heal CREATE of own missing player doc (myMissingRecord/_healPlayerDone)', async () => {
-    await assertSucceeds(legacy.doc('players/legacy-brand-new-id').set({
+  await check('legacy account CANNOT create an arbitrary players id by claiming it (2026-12-22 takeover fix)', async () => {
+    await assertFails(legacy.doc('players/legacy-brand-new-id').set({
       id: 'legacy-brand-new-id', name: 'Legacy New', firebaseUid: 'legacy-real-uid',
       rating: 400, wins: 0, losses: 0, gamesPlayed: 0, peakRating: 0,
     }));

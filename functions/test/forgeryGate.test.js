@@ -21,7 +21,11 @@ const code = (c) => (err) => err.code === c;
 
 test('forgery gate', async (t) => {
   const db = getDb();
-  t.beforeEach(async () => { await clearEmulatorData(); });
+  t.beforeEach(async () => {
+    await clearEmulatorData();
+    // reportPendingResult refuses an opponent who doesn't exist (2026-12-22).
+    await Promise.all(['w', 'l', 'other'].map((id) => db.collection('players').doc(id).set({ id, name: id.toUpperCase() })));
+  });
 
   // ── Pending path ──────────────────────────────────────────────────────
 
@@ -62,7 +66,7 @@ test('forgery gate', async (t) => {
   await t.test('confirm with a payload score that differs from the stored score is rejected, nothing written', async () => {
     await report(db, 'w', { pendingId: 'p1', winnerId: 'w', loserId: 'l', score: '0 — SKI' });
     await assert.rejects(() => confirm(db, 'l', { gameId: 'g1', winnerId: 'w', loserId: 'l', pendingId: 'p1', score: 'S — SKI' }), code('invalid-argument'));
-    assert.strictEqual((await db.collection('players').doc('w').get()).exists, false);
+    assert.strictEqual((await db.collection('players').doc('w').get()).data().rating, undefined);
     assert.strictEqual((await db.collection('games').doc('g1').get()).exists, false);
     assert.strictEqual((await db.collection('resolutions').doc('pending_p1').get()).exists, false);
   });
@@ -173,7 +177,7 @@ test('forgery gate', async (t) => {
     await assert.rejects(() => confirm(db, 'w', { gameId: 'g1', winnerId: 'w', loserId: 'l', liveGameId: 'lg1' }), code('failed-precondition'));
     assert.strictEqual((await db.collection('games').doc('g1').get()).exists, false);
     assert.strictEqual((await db.collection('resolutions').doc('live_lg1').get()).exists, false);
-    assert.strictEqual((await db.collection('players').doc('w').get()).exists, false);
+    assert.strictEqual((await db.collection('players').doc('w').get()).data().rating, undefined);
   });
 
   await t.test('both players at 3 letters: rejected', async () => {
