@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#0b0d10">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -3364,6 +3364,39 @@
     .dh-actions { display:flex; align-items:center; gap:16px; margin-top:14px; flex-wrap:wrap; }
     .dh-here { background:none; border:0; padding:0; font:inherit; font-size:13px; color:var(--text-muted); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
     .dh-here:hover { color:var(--text-primary); }
+    /* ── On-screen keyboard ──
+       iOS lays the keyboard over the page instead of resizing it. _kbSync()
+       measures it and sets .kb-open plus --kb (covered height), --vv-top (how far
+       iOS panned the page) and --vvh (height still visible) on <html>. */
+    @media (pointer:coarse) {
+      /* iOS zooms in on any field under 16px, iPads and landscape included */
+      input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size:16px !important; }
+    }
+    #kb-probe { position:fixed; top:0; bottom:0; left:0; width:0; visibility:hidden; pointer-events:none; }
+    html.kb-open .tabbar { visibility:hidden; pointer-events:none; }
+    html.kb-open .topbar { top:var(--vv-top); }
+    html.kb-open .toast-wrap { bottom:calc(var(--kb) + 76px); }
+    /* Padding, not height, so the dimmed backdrop still runs behind the keyboard */
+    html.kb-open .modal-overlay,
+    html.kb-open #create-tourney-modal,
+    html.kb-open .auth-screen {
+      padding-top:calc(var(--vv-top) + 12px + env(safe-area-inset-top));
+      padding-bottom:calc(var(--kb) + 12px);
+    }
+    html.kb-open .modal-overlay .modal { max-height:100% !important; overscroll-behavior:contain; }
+    html.kb-open :is(#post-clip-modal, #trick-lib-overlay, #onboard-overlay) {
+      padding-top:calc(var(--vv-top) + env(safe-area-inset-top)); padding-bottom:var(--kb);
+    }
+    html.kb-open :is(#post-clip-modal > div, #trick-lib-sheet, #onboard-card) { max-height:100%; }
+    html.kb-open #post-clip-modal > div { overflow-y:auto; overscroll-behavior:contain; }
+    /* Chat fills the space above the keyboard while you type */
+    html.kb-chat .topbar { visibility:hidden; }
+    html.kb-chat #friends-chat-panel {
+      position:fixed; z-index:101; top:var(--vv-top); left:0; right:0; height:var(--vvh);
+      max-width:480px; margin:0 auto; border:none; border-radius:0; box-shadow:none;
+      padding:calc(12px + env(safe-area-inset-top)) 14px 10px;
+    }
+
   </style>
 </head>
 <body>
@@ -9275,6 +9308,69 @@ function _unlockPage(name) {
 }
 // The page's real scroll offset — window.scrollY reads 0 while it's locked.
 function _pageScrollY() { return _pageLocks.size ? _pageLockY : window.scrollY; }
+
+// On-screen keyboard. visualViewport is the part of the page you can see; the
+// probe is as tall as the box position:fixed elements live in, so the difference
+// is what the keyboard covers (0 on Android, where the page itself resizes).
+const _kbTouch = window.matchMedia('(pointer:coarse)');
+const _kbFullH = {}; // tallest visible height seen per screen width
+let _kbProbe = null;
+function _kbField() {
+  const el = document.activeElement;
+  return el && el.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit])') ? el : null;
+}
+function _kbSync() {
+  const vp = window.visualViewport;
+  if (!vp || !document.body) return;
+  if (!_kbProbe) {
+    _kbProbe = document.createElement('div');
+    _kbProbe.id = 'kb-probe';
+    document.body.appendChild(_kbProbe);
+  }
+  const root = document.documentElement;
+  const fixedH = _kbProbe.offsetHeight, w = window.innerWidth;
+  const zoomed = vp.scale > 1.02; // pinch-zoom also shrinks the visual viewport
+  if (!zoomed) _kbFullH[w] = Math.max(_kbFullH[w] || 0, vp.height, fixedH);
+  const field = _kbField();
+  const open = !!field && _kbTouch.matches && !zoomed && _kbFullH[w] - vp.height > 140;
+  const wasOpen = root.classList.contains('kb-open');
+  if (open) {
+    root.style.setProperty('--vv-top', `${Math.max(0, vp.offsetTop)}px`);
+    root.style.setProperty('--vvh', `${vp.height}px`);
+    root.style.setProperty('--kb', `${Math.max(0, fixedH - vp.offsetTop - vp.height)}px`);
+  }
+  root.classList.toggle('kb-open', open);
+  const chat = open && field.id === 'chat-input', wasChat = root.classList.contains('kb-chat');
+  if (chat !== wasChat) {
+    root.classList.toggle('kb-chat', chat);
+    if (chat) _lockPage('chat-kb'); else _unlockPage('chat-kb');
+    const msgs = document.getElementById('chat-messages');
+    if (msgs) msgs.scrollTop = msgs.scrollHeight;
+  }
+  if (open && !wasOpen) _kbReveal(field);
+}
+// Bring the focused field into view inside its own pop-up. Fields on the page
+// itself are left to the browser, which already scrolls to them.
+function _kbReveal(field) {
+  const vp = window.visualViewport;
+  let box = field.parentElement;
+  while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  if (!box || box === document.body) return;
+  const f = field.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const top = Math.max(b.top, vp.offsetTop), bottom = Math.min(b.bottom, vp.offsetTop + vp.height);
+  if (f.top < top + 8 || f.bottom > bottom - 8) box.scrollTop += (f.top + f.bottom) / 2 - (top + bottom) / 2;
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', _kbSync);
+  window.visualViewport.addEventListener('scroll', _kbSync);
+  // iOS can fire resize late or not at all, so also check around focus changes.
+  document.addEventListener('focusin', () => {
+    [0, 120, 420].forEach(t => setTimeout(_kbSync, t));
+    // Moving between fields with the keyboard already up
+    setTimeout(() => { const f = _kbField(); if (f && document.documentElement.classList.contains('kb-open')) _kbReveal(f); }, 140);
+  });
+  document.addEventListener('focusout', () => [60, 420].forEach(t => setTimeout(_kbSync, t)));
+}
 
 // Vaul-style drag-to-dismiss for bottom sheets: tracks the finger 1:1 while
 // dragging, then either snaps back or hands off to the sheet's own exit
