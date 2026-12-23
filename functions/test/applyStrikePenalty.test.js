@@ -45,7 +45,7 @@ test('applyStrikePenalty', async (t) => {
     assert.strictEqual(opponent.rating, 500);
   });
 
-  await t.test('the 3rd strike costs 1 rating point and resets logStrikes to 0', async () => {
+  await t.test('the 3rd strike costs 1.00 (raw 100) and resets logStrikes to 0', async () => {
     await seedPendingResult(db, 'p1', { reporterId: 'reporter', opponentId: 'opponent', status: 'pending' });
     await db.collection('players').doc('reporter').set({ rating: 500, logStrikes: 2 });
     await db.collection('players').doc('opponent').set({ rating: 500, logStrikes: 2 });
@@ -57,12 +57,12 @@ test('applyStrikePenalty', async (t) => {
     const reporter = (await db.collection('players').doc('reporter').get()).data();
     const opponent = (await db.collection('players').doc('opponent').get()).data();
     assert.strictEqual(reporter.logStrikes, 0);
-    assert.strictEqual(reporter.rating, 499);
+    assert.strictEqual(reporter.rating, 400);
     assert.strictEqual(opponent.logStrikes, 0);
-    assert.strictEqual(opponent.rating, 499);
+    assert.strictEqual(opponent.rating, 400);
   });
 
-  await t.test('the 3rd strike on an UNRATED player costs 1 point from START_RATING, not the whole rating', async () => {
+  await t.test('the 3rd strike on an UNRATED player costs 1.00 from START_RATING, not the whole rating', async () => {
     await seedPendingResult(db, 'p1', { reporterId: 'reporter', opponentId: 'opponent', status: 'pending' });
     await db.collection('players').doc('reporter').set({ rating: null, logStrikes: 2 });
     await db.collection('players').doc('opponent').set({ logStrikes: 2 }); // rating absent
@@ -71,8 +71,8 @@ test('applyStrikePenalty', async (t) => {
 
     const reporter = (await db.collection('players').doc('reporter').get()).data();
     const opponent = (await db.collection('players').doc('opponent').get()).data();
-    assert.strictEqual(reporter.rating, 399);
-    assert.strictEqual(opponent.rating, 399);
+    assert.strictEqual(reporter.rating, 300);
+    assert.strictEqual(opponent.rating, 300);
   });
 
   await t.test('idempotency: retrying the same pendingId does not double-penalize', async () => {
@@ -88,7 +88,7 @@ test('applyStrikePenalty', async (t) => {
     assert.strictEqual(second.duplicate, true);
 
     const reporter = (await db.collection('players').doc('reporter').get()).data();
-    assert.strictEqual(reporter.rating, 499); // not 498 — the retry must not have re-applied
+    assert.strictEqual(reporter.rating, 400); // not 498 — the retry must not have re-applied
   });
 
   await t.test('missing player doc is skipped, not created, mirroring applyLogStrike\'s "if (!p) return"', async () => {

@@ -36,12 +36,13 @@ function extractClientElo() {
   const source = html.slice(startIdx, endIdx);
   const sandbox = {};
   vm.createContext(sandbox);
-  vm.runInContext(`${source}\nthis.__calcRatings = calcRatings; this.__kFactor = kFactor; this.__expected = expected; this.__scoreMultiplier = scoreMultiplier;`, sandbox);
+  vm.runInContext(`${source}\nthis.__calcRatings = calcRatings; this.__kFactor = kFactor; this.__expected = expected; this.__scoreMultiplier = scoreMultiplier; this.__strikePenalized = strikePenalized;`, sandbox);
   return {
     calcRatings: sandbox.__calcRatings,
     kFactor: sandbox.__kFactor,
     expected: sandbox.__expected,
-    scoreMultiplier: sandbox.__scoreMultiplier
+    scoreMultiplier: sandbox.__scoreMultiplier,
+    strikePenalized: sandbox.__strikePenalized
   };
 }
 
@@ -90,4 +91,12 @@ test('differential: client index.html calcRatings === functions/lib/elo calcRati
   }
 
   assert.strictEqual(compared, N);
+});
+
+test('3-strike penalty: client and server agree, cost 1.00, stop at the 1.00 floor', () => {
+  const client = extractClientElo();
+  for (const [r, want] of [[742, 642], [500, 400], [null, 300], [undefined, 300], [150, 100], [100, 100]]) {
+    assert.strictEqual(serverElo.strikePenalized(r), want);
+    assert.strictEqual(client.strikePenalized(r), want);
+  }
 });

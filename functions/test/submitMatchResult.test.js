@@ -117,9 +117,9 @@ test('submitMatchResult', async (t) => {
       gameId: 'g1', winnerId: 'w', loserId: 'l', liveGameId: 'lg1'
     }));
 
-    // Winner's rating is penalized to 499 BEFORE calcRatings runs, so the
-    // ELO math (and thus the delta) starts from 499, not 500.
-    const expected = calcRatings({ rating: 499, gamesPlayed: 10 }, { rating: 500, gamesPlayed: 10 }, '');
+    // Winner's rating is penalized to 400 BEFORE calcRatings runs, so the
+    // ELO math (and thus the delta) starts from 400, not 500.
+    const expected = calcRatings({ rating: 400, gamesPlayed: 10 }, { rating: 500, gamesPlayed: 10 }, '');
     assert.strictEqual(result.winnerNew, expected.winnerNew);
     assert.strictEqual(result.loserNew, expected.loserNew);
   });
@@ -218,11 +218,11 @@ test('submitMatchResult', async (t) => {
     );
   });
 
-  await t.test('unrated player with 3 strikes starts ELO from 399 (START_RATING - 1), same as finishLive()', async () => {
+  await t.test('unrated player with 3 strikes starts ELO from 300 (START_RATING - 100), same as finishLive()', async () => {
     await db.collection('players').doc('l').set({ rating: 500, gamesPlayed: 10 });
     await seedLive(db, 'lg1', { p1: 'w', p2: 'l', judgeId: null, strikes: { w: 3 } });
     const result = await submitMatchResultHandler(db, fakeRequest('w', { gameId: 'g1', winnerId: 'w', loserId: 'l', liveGameId: 'lg1' }));
-    const expected = calcRatings({ rating: 399, gamesPlayed: 0 }, { rating: 500, gamesPlayed: 10 }, '');
+    const expected = calcRatings({ rating: 300, gamesPlayed: 0 }, { rating: 500, gamesPlayed: 10 }, '');
     assert.strictEqual(result.winnerNew, expected.winnerNew);
   });
 });

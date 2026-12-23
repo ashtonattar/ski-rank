@@ -2,7 +2,7 @@
 
 const { requireAuth, requireNonEmptyString, HttpsError } = require('./validate');
 const { resolveCallerPlayerId } = require('./identity');
-const { START_RATING } = require('./elo');
+const { strikePenalized } = require('./elo');
 
 /**
  * DELIBERATE DIVERGENCE from the spec's literal `{ playerId, gameId }` input:
@@ -90,7 +90,7 @@ async function applyStrikePenaltyHandler(db, request) {
         // and applyLogStrike() in index.html. `?? 0` used to drop a new
         // player from 4.00 to 0.00 for one strike (found by the step-6.5
         // emulator sim, 2026-10-01).
-        const rating = Math.max(0, (p.rating ?? START_RATING) - 1);
+        const rating = strikePenalized(p.rating);
         tx.set(ref, { logStrikes: 0, rating }, { merge: true });
         return { penalized: true, skipped: false };
       }

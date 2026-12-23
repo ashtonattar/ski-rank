@@ -13,6 +13,13 @@
 
 const START_RATING = 400;
 
+// Three strikes cost a full 1.00 of displayed rating (raw is x100), never taking
+// a rider below the 1.00 floor calcRatings() uses. Same as index.html.
+const STRIKE_PENALTY = 100;
+function strikePenalized(rating) {
+  return Math.max(100, (rating ?? START_RATING) - STRIKE_PENALTY);
+}
+
 const K_START = 64;
 const K_FLOOR = 16;
 const K_DECAY = 5 / Math.log(3); // solved so kFactor(5) === 32
@@ -83,6 +90,8 @@ function calcRatings(winner, loser, score = '', handicap = null) {
 
 module.exports = {
   START_RATING,
+  STRIKE_PENALTY,
+  strikePenalized,
   K_START,
   K_FLOOR,
   K_DECAY,

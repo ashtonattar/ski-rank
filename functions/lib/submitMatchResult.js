@@ -1,7 +1,7 @@
 'use strict';
 
 const { requireAuth, requireNonEmptyString, optionalString, optionalArray, HttpsError } = require('./validate');
-const { calcRatings, START_RATING } = require('./elo');
+const { calcRatings, START_RATING, strikePenalized } = require('./elo');
 const { checkBadgesServer } = require('./badges');
 const { resolveCallerPlayerId, hasPlayerJoined } = require('./identity');
 
@@ -205,14 +205,14 @@ async function submitMatchResultHandler(db, request) {
     // rating, not the pre-penalty one.
     //
     // An UNRATED player who hits 3 strikes is START_RATING like everywhere
-    // else, so the math starts from 399. (This was a deliberate divergence
+    // else, so the math starts from 300. (This was a deliberate divergence
     // until 2026-10-01: the client used `(p.rating || 0) - 1` and started
     // from 0. finishLive() now uses `?? START_RATING` too.)
     const winnerRatingForElo = strikeUids.has(winnerId)
-      ? Math.max(0, (winnerBefore.rating ?? START_RATING) - 1)
+      ? strikePenalized(winnerBefore.rating)
       : (winnerBefore.rating ?? START_RATING);
     const loserRatingForElo = strikeUids.has(loserId)
-      ? Math.max(0, (loserBefore.rating ?? START_RATING) - 1)
+      ? strikePenalized(loserBefore.rating)
       : (loserBefore.rating ?? START_RATING);
 
     const ratings = calcRatings(

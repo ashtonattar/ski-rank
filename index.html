@@ -1522,6 +1522,7 @@
     .go-stat div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .go-stat b { display:block; margin-top:4px; font-size:24px; font-weight:700; letter-spacing:-0.02em; color:var(--text-primary); font-variant-numeric:tabular-nums; }
     .go-stat b.up { color:var(--success); } .go-stat b.down { color:#ff7b7f; }
+    .go-note { margin:14px 0 0; font-size:14px; font-weight:600; color:#ff7b7f; }
     .go-actions { display:flex; gap:10px; margin-top:auto; padding:0 20px calc(20px + env(safe-area-inset-bottom)); flex:none; }
     .go-btn { flex:1 1 0; min-width:0; height:54px; border:none; border-radius:12px; cursor:pointer; background:var(--border-light); color:var(--text-primary); font:700 17px/1 var(--font-display); transition:transform var(--dur-fast) var(--ease-out); }
     .go-btn.primary { flex-grow:1.8; background:var(--pop); color:var(--pop-ink); }
@@ -8428,6 +8429,13 @@ function save() {
 //  Internal values stored *100 (e.g. 4.00 → 400)
 // ═══════════════════════════════════════════════════════
 const START_RATING     = 400;
+
+// Three strikes cost a full 1.00 of displayed rating (raw is x100), never taking
+// a rider below the 1.00 floor calcRatings() uses. Same as functions/lib/elo.js.
+const STRIKE_PENALTY = 100;
+function strikePenalized(rating) {
+  return Math.max(100, (rating ?? START_RATING) - STRIKE_PENALTY);
+}
 const RATED_THRESHOLD  = 5;   // games needed for an official rating
 
 // Returns true if a player has played enough games for an official rating
@@ -12173,8 +12181,8 @@ function finishLive(winnerId, loserId) {
       if (p) {
         // Unrated (null) counts as START_RATING, same as calcRatings: `|| 0`
         // here used to drop a new player from 4.00 to 0.00 for one strike.
-        p.rating = Math.max(0, (p.rating ?? START_RATING) - 1);
-        addLog('<svg class="icon icon-bolt"><use href="#i-bolt"/></svg>', `${p.name} hit 3 strikes — loses 1 rating point!`);
+        p.rating = strikePenalized(p.rating);
+        addLog('<svg class="icon icon-bolt"><use href="#i-bolt"/></svg>', `${p.name} hit 3 strikes and loses 1.00 rating!`);
       }
     }
   });
@@ -12403,6 +12411,7 @@ function showGameOver(winnerId, loserId, game) {
   // Stats follow the viewer; a judge sees the winner's.
   const hero = lost ? loser : winner, other = lost ? winner : loser;
   const delta = rd ? (lost ? rd.loserDelta : rd.winnerDelta) : 0;
+  const struck = hasRatings && (g?.strikes?.[hero.id] || 0) >= 3; // taken before the match's own change
   const met = S.games.filter(x => (x.winnerId === hero.id && x.loserId === other.id) || (x.winnerId === other.id && x.loserId === hero.id));
   if (game?.id && !met.some(x => x.id === game.id)) met.push({ id: game.id, winnerId, loserId });
   const heroWins = met.filter(x => x.winnerId === hero.id).length;
@@ -12441,6 +12450,7 @@ function showGameOver(winnerId, loserId, game) {
       <div class="go-body">
         <h2>${asked ? `${first(other)} wants a rematch.` : headline}</h2>
         <div class="go-stats">${stats}</div>
+        ${struck ? `<p class="go-note">3 strikes cost ${lost || me === winnerId ? 'you' : first(hero)} an extra 1.00.</p>` : ''}
       </div>
       <div class="go-actions">${actions}</div>
     </div>`);
@@ -17166,11 +17176,11 @@ function disputeGame(id) {
   const denier   = currentUser;
   const rs = reporter?.logStrikes || 0;
   const ds = denier?.logStrikes   || 0;
-  const rWarn = rs >= 2 ? ` <svg class="icon icon-warning"><use href="#i-warning"/></svg> ${reporter?.name} is at ${rs}/3 strikes — this will cost them a rating point!` : '';
-  const dWarn = ds >= 2 ? ` <svg class="icon icon-warning"><use href="#i-warning"/></svg> You are at ${ds}/3 strikes — this will cost you a rating point!` : '';
+  const rWarn = rs >= 2 ? ` <svg class="icon icon-warning"><use href="#i-warning"/></svg> ${reporter?.name} is at ${rs}/3 strikes — this will cost them 1.00 rating!` : '';
+  const dWarn = ds >= 2 ? ` <svg class="icon icon-warning"><use href="#i-warning"/></svg> You are at ${ds}/3 strikes — this will cost you 1.00 rating!` : '';
 
   confirm_('Dispute this result?',
-    `Both you and ${reporter?.name || 'the reporter'} will each receive a <svg class="icon icon-bolt"><use href="#i-bolt"/></svg> strike. At 3 strikes you lose 1 rating point.${rWarn}${dWarn}\n\nThe game will be removed and no ratings will change.`,
+    `Both you and ${reporter?.name || 'the reporter'} will each receive a <svg class="icon icon-bolt"><use href="#i-bolt"/></svg> strike. At 3 strikes you lose 1.00 rating.${rWarn}${dWarn}\n\nThe game will be removed and no ratings will change.`,
     () => {
       // Apply a strike to both players
       applyLogStrike(req.reporterId);
@@ -17199,9 +17209,9 @@ function applyLogStrike(playerId) {
   p.logStrikes = (p.logStrikes || 0) + 1;
   if (p.logStrikes >= 3) {
     // Unrated (null) counts as START_RATING, same as calcRatings (see finishLive).
-    p.rating = Math.max(0, (p.rating ?? START_RATING) - 1);
+    p.rating = strikePenalized(p.rating);
     p.logStrikes = 0; // reset after penalty
-    toast(`${p.name} hit 3 dispute strikes — lost 1 rating point! <svg class="icon icon-bolt"><use href="#i-bolt"/></svg>`, p.id === currentUser?.id ? 'err' : 'ok');
+    toast(`${p.name} hit 3 dispute strikes and lost 1.00 rating! <svg class="icon icon-bolt"><use href="#i-bolt"/></svg>`, p.id === currentUser?.id ? 'err' : 'ok');
   }
 }
 
